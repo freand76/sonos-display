@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">Sonos Display</string>
+    <string name="settings">Settings</string>
+    <string name="done">Done</string>
+    <string name="section_room">Sonos room</string>
+    <string name="search_again">Search again</string>
+    <string name="searching">Searching for Sonos speakers…</string>
+    <string name="no_speakers">No Sonos speakers found on this network.</string>
+    <string name="select_room">Select the room to follow:</string>
+    <string name="grouped_with">(grouped with %1$s)</string>
+    <string name="state_playing">playing</string>
+    <string name="state_paused">paused</string>
+    <string name="state_stopped">stopped</string>
+    <string name="section_wifi">Wi-Fi</string>
+    <string name="wifi_connected">Connected to %1$s\nSignal %2$d/4 · IP %3$s</string>
+    <string name="wifi_disconnected">Not connected</string>
+    <string name="open_wifi_settings">Open Wi-Fi settings</string>
+    <string name="wifi_hint">A “Back to Sonos Display” button floats over the Wi-Fi screen.</string>
+    <string name="back_to_app">←  Back to Sonos Display</string>
+    <string name="wifi_no_overlay">The app may not draw over other apps; run `make sideload` to grant it.</string>
+    <string name="section_covers">Idle covers</string>
+    <string name="source_library">Sonos music library</string>
+    <string name="source_folder">Images in this folder:</string>
+    <string name="folder_count">%1$d images in the folder</string>
+    <string name="folder_empty">No images in the folder: idle mode uses the Sonos music library.</string>
+    <string name="folder_unused">Not used while the Sonos music library is selected.</string>
+    <string name="folder_no_permission">No permission to read the folder.</string>
+    <string name="idle_interval">Change cover every %1$d min</string>
+    <string name="section_display">Display</string>
+    <string name="pause_grace">Back to idle %1$d s after pause</string>
+    <string name="corner_radius">Corner rounding %1$d</string>
+    <string name="cd_cover">Album cover</string>
+</resources>

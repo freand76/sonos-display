@@ -1,0 +1,39 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Kotlin compiler caches
+.kotlin/
+
+# Downloaded album covers (copyrighted artwork, fetched per user)
+/covers/
+
+# Local backups taken from the photo frame
+/device-backup/
+
+# Python
+__pycache__/
+
+# Screenshots from `make screenshot`
+/screenshot.png
+
+# Build output of every module
+build/
+
+# Android Studio project files
+.idea/
+
+# Local helper scripts, not part of the project
+/tools/

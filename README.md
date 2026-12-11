@@ -1,0 +1,223 @@
+# Sonos Display
+
+Turns a cheap Android Wi-Fi photo frame into a "now playing" display for a
+Sonos system.
+
+- **Idle:** a random album cover from your Sonos music library, zoomed to
+  fill the screen and shaded, with a glowing 24-hour nixie-style clock on
+  top. Optionally the covers come from a folder of images instead (for
+  example an SD card).
+- **Now playing:** while the selected room plays, its cover art, title,
+  artist, album and progress. Radio shows the station logo, the station and
+  programme, and the current song when the station sends it. It returns to
+  the idle screen a configurable time after playback pauses or stops.
+- **Groups:** follow a room and the display shows whatever that room plays,
+  also when it is grouped with other rooms; joining and leaving groups is
+  picked up within a few seconds.
+- **Settings** on the frame itself: room, Wi-Fi, idle cover source and
+  interval, pause grace period and corner rounding.
+- The app replaces the frame's own photo app as the home screen, so the
+  frame boots straight into it.
+
+Sonos is controlled locally over the speakers' UPnP/SOAP interface on port
+1400: no Sonos account, cloud service or extra server is needed.
+
+## Hardware
+
+Developed and tested on a **Joyhong "Classic10"** 10" Wi-Fi photo frame
+(sold under the Frameo brand): Allwinner A33, 1 GB RAM, Android 6.0.1
+(API 23), 1280×800 landscape panel. It ships with the WaoPhoto frame app and
+exposes `adb` over Wi-Fi on port 5555, with a root shell.
+
+Other Android 6+ frames with a 1280×800 landscape screen and `adb` access
+should work too. The layout is made for that screen size; phones and other
+screen sizes are not supported yet.
+
+## Building
+
+You need:
+
+- `make`, `adb` and a JDK 17 or newer to start Gradle (Gradle downloads the
+  JDK 25 toolchain it builds with by itself).
+- The Android SDK with **platform 30** (Android 11) and build tools, e.g.
+  from Android Studio's SDK Manager or the command-line tools.
+- `local.properties` in the repository root pointing at the SDK (Android
+  Studio creates it), or `ANDROID_HOME` set:
+
+  ```properties
+  sdk.dir=/path/to/Android/Sdk
+  ```
+
+Build the debug APK:
+
+```bash
+make build      # app/build/outputs/apk/debug/app-debug.apk
+```
+
+The Makefile uses `$HOME/Android/Sdk/platform-tools/adb`; override with
+`make ... SDK_ROOT=/path/to/Android/Sdk` or `ADB_BIN=adb`.
+
+## Installing on a photo frame
+
+### 1. Connect to the frame with adb
+
+Find the frame's IP address (in your router, or in the frame's own Wi-Fi
+settings) and check that adb answers on port 5555:
+
+```bash
+make frame-connect FRAME_IP=192.168.1.10
+make devices
+```
+
+If the frame does not answer, enable *Developer options → USB/Wi-Fi
+debugging* if the frame has them, or connect it with a USB cable and run
+`adb tcpip 5555` once.
+
+All adb targets below take `SERIAL=<ip>:5555` (and `FRAME_IP=<ip>` for the
+`frame-*` targets). It is easiest to export them once:
+
+```bash
+export FRAME_IP=192.168.1.10 SERIAL=192.168.1.10:5555
+```
+
+### 2. Install and start the app
+
+```bash
+make frame-run
+```
+
+This builds the app, installs it, grants its permissions (storage, and
+"draw over other apps" for the Wi-Fi back button, using `appops`) and
+starts it.
+
+### 3. Pick the Sonos room
+
+Tap the gear in the bottom-right corner (or press the frame's Menu/Enter key
+if it has one). The app searches the network for Sonos speakers; select the
+room to follow and tap **Done**.
+
+### 4. Make it the frame's home screen
+
+```bash
+make frame-home
+```
+
+This starts the app and disables the frame's stock photo app and its
+firmware updater, so the app becomes the home screen and the frame boots
+into it. The updater is disabled so a firmware update cannot undo the setup.
+For the Classic10 these are `com.waophoto.smartframe` and
+`com.waophoto.fota`; on another frame, list its packages with
+`adb shell pm list packages` and pass them as
+`make frame-home STOCK_APPS="com.vendor.frame com.vendor.ota"`.
+
+Reboot the frame (`adb -s $SERIAL shell reboot`) to check that it starts
+into the app.
+
+To undo, re-enable the stock apps (they keep their photos and settings):
+
+```bash
+make frame-restore
+```
+
+Disabling system apps needs adb with root (or shell) rights, which the
+Classic10 has.
+
+### 5. Optional: set the frame's network hostname
+
+On Android 6 the DHCP hostname is `android-<id>` unless the
+`net.hostname` property is set at boot. With a root adb shell it can be set
+in `/system/build.prop`. Back the file up first:
+
+```bash
+adb -s $SERIAL pull /system/build.prop build.prop.orig
+adb -s $SERIAL shell 'mount -o remount,rw /system &&
+  printf "\nnet.hostname=sonos-display\n" >> /system/build.prop &&
+  mount -o remount,ro /system'
+adb -s $SERIAL shell reboot
+```
+
+Do **not** turn Wi-Fi off and on from an adb shell over Wi-Fi to apply it:
+the shell dies with the connection before Wi-Fi comes back, and the frame
+stays offline until Wi-Fi is turned on by hand. Rebooting is safe.
+
+### 6. Optional: idle covers from a folder
+
+By default idle covers come from the Sonos music library. To use your own
+images instead, copy them to the frame and select **Settings → Idle covers
+→ Images in this folder**:
+
+```bash
+make push-covers COVERS=/path/to/images   # copies to /sdcard/SonosDisplay/covers
+```
+
+The folder path can be changed in settings (e.g. to an SD card). An empty
+or unreadable folder falls back to the library.
+
+## Using it
+
+- **Settings:** the gear button bottom-right, or the Menu/Enter key.
+- **Wi-Fi:** *Open Wi-Fi settings* shows the system Wi-Fi screen. The
+  Classic10 has no Back or Home key, so a **Back to Sonos Display** button
+  floats over that screen.
+- **Room list:** rooms in a group show who they are grouped with, e.g.
+  *Kitchen (grouped with Living room) · playing*. Either room of a group
+  shows the same music; the display follows the selected room when groups
+  change.
+- **Screen edges:** rounded corners and a soft fade along all edges hide
+  uneven backlight at the panel's edges; the rounding is adjustable.
+
+## How it works
+
+| File | Role |
+|---|---|
+| `sonos/SonosDiscovery.kt` | SSDP search for Sonos `ZonePlayer` devices |
+| `sonos/SonosApi.kt` | SOAP calls: zone groups, transport state, track and media info, music library browsing |
+| `sonos/PlaybackMonitor.kt` | Polls the selected room's group coordinator every 2 s; re-resolves groups and IP addresses when they change |
+| `IdleCovers.kt` | Random idle covers from the library or a folder; albums without art are skipped |
+| `MainActivity.kt` | The home screen: idle and now-playing modes |
+| `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings |
+| `NixieClockView.kt`, `ScreenMaskView.kt` | The clock, and the corner/edge mask |
+
+Source files are under `app/src/main/java/se/sonosdisplay/`. The selected
+room is stored by its speaker's UUID, so changing IP addresses are handled.
+Playback is always read from the room's group coordinator, since group
+members only point at it.
+
+## Make targets
+
+| Target | What it does |
+|---|---|
+| `build` | Build the debug APK |
+| `run` | Build, install and launch on `SERIAL` |
+| `frame-connect`, `frame-disconnect` | adb connect/disconnect `FRAME_IP:5555` |
+| `frame-run` | Connect, build, install and launch on the frame |
+| `frame-home`, `frame-restore` | Make the app the home screen / restore the stock frame app |
+| `push-covers` | Copy `COVERS` (default `./covers`) to the frame |
+| `logcat` | Stream the app's log |
+| `screenshot` | Save the screen to `screenshot.png` |
+| `uninstall` | Remove the app |
+| `emulator`, `wait`, `avds`, ... | Android emulator helpers (`AVD=<name>`) |
+
+Run `make` for the full list.
+
+## Android 6 notes
+
+- `minSdk` is 23 so the app installs on Android 6; `targetSdk` is 30.
+- Adaptive launcher icons need API 26, so `res/mipmap-anydpi/` has a plain
+  fallback.
+- `logcat --pid` and `pidof` do not work on Android 6; `make logcat` finds
+  the PID with `ps`.
+- Blur mask filters need software rendering before API 28, so the clock
+  view uses a software layer.
+- Android 6 trusts only certificate authorities from 2016; album art served
+  over HTTPS from a newer CA cannot be loaded and is left out.
+
+## Troubleshooting
+
+- **No speakers found:** the frame must be on the same network as the
+  speakers, and the network must pass multicast (SSDP) between them.
+- **Logs:** `make logcat` shows what the app sees (`PlaybackMonitor`,
+  `IdleCovers`).
+- **Frame stuck on the Wi-Fi screen:** tap the floating back button; if it is
+  missing, run `make sideload-only` (it grants the overlay permission) and
+  `make launch`.

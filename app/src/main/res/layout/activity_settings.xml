@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="96dp"
+            android:paddingTop="24dp"
+            android:paddingEnd="48dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/settings"
+                android:textColor="@color/text_primary"
+                android:textSize="32sp" />
+
+            <Button
+                android:id="@+id/doneButton"
+                style="@style/Widget.AppCompat.Button.Colored"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="140dp"
+                android:text="@string/done"
+                android:textSize="18sp" />
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal"
+                android:paddingStart="96dp"
+                android:paddingEnd="48dp"
+                android:paddingBottom="48dp">
+
+                <!-- Left column: room and Wi-Fi. -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="48dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView style="@style/SettingsSection" android:text="@string/section_room" />
+
+                    <TextView
+                        android:id="@+id/roomStatus"
+                        style="@style/SettingsText" />
+
+                    <RadioGroup
+                        android:id="@+id/roomGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+
+                    <Button
+                        android:id="@+id/searchButton"
+                        style="@style/Widget.AppCompat.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/search_again" />
+
+                    <TextView style="@style/SettingsSection" android:text="@string/section_wifi" />
+
+                    <TextView
+                        android:id="@+id/wifiStatus"
+                        style="@style/SettingsText" />
+
+                    <Button
+                        android:id="@+id/wifiButton"
+                        style="@style/Widget.AppCompat.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/open_wifi_settings" />
+
+                    <TextView
+                        style="@style/SettingsText"
+                        android:text="@string/wifi_hint"
+                        android:textColor="@color/text_dim"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <!-- Right column: covers and display. -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView style="@style/SettingsSection" android:text="@string/section_covers" />
+
+                    <RadioGroup
+                        android:id="@+id/sourceGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <RadioButton
+                            android:id="@+id/sourceLibrary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/source_library"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+
+                        <RadioButton
+                            android:id="@+id/sourceFolder"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/source_folder"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+                    </RadioGroup>
+
+                    <EditText
+                        android:id="@+id/folderEdit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:imeOptions="actionDone"
+                        android:inputType="textUri"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/folderStatus"
+                        style="@style/SettingsText"
+                        android:textColor="@color/text_dim"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/intervalLabel"
+                        style="@style/SettingsText"
+                        android:layout_marginTop="16dp" />
+
+                    <SeekBar
+                        android:id="@+id/intervalSeek"
+                        style="@style/SettingsSeek"
+                        android:max="29" />
+
+                    <TextView style="@style/SettingsSection" android:text="@string/section_display" />
+
+                    <TextView
+                        android:id="@+id/graceLabel"
+                        style="@style/SettingsText" />
+
+                    <SeekBar
+                        android:id="@+id/graceSeek"
+                        style="@style/SettingsSeek"
+                        android:max="24" />
+
+                    <TextView
+                        android:id="@+id/cornerLabel"
+                        style="@style/SettingsText" />
+
+                    <SeekBar
+                        android:id="@+id/cornerSeek"
+                        style="@style/SettingsSeek"
+                        android:max="80" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <se.sonosdisplay.ScreenMaskView
+        android:id="@+id/mask"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>
