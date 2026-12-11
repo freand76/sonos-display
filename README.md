@@ -221,3 +221,7 @@ Run `make` for the full list.
 - **Frame stuck on the Wi-Fi screen:** tap the floating back button; if it is
   missing, run `make sideload-only` (it grants the overlay permission) and
   `make launch`.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE).
