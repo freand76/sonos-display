@@ -20,7 +20,7 @@ STOCK_APPS := com.waophoto.smartframe com.waophoto.fota
 
 .DEFAULT_GOAL := help
 
-.PHONY: help studio build test clean kvm-check avds emulator emulator-cold emulator-headless emulator-stop wait sideload sideload-only launch run devices logcat uninstall frame-connect frame-disconnect frame-run frame-home frame-restore push-covers screenshot
+.PHONY: help studio build clean kvm-check avds emulator emulator-cold emulator-headless emulator-stop wait sideload sideload-only launch run devices logcat uninstall frame-connect frame-disconnect frame-run frame-home frame-restore push-covers screenshot
 
 help: ## Show available targets
 	@echo "Sonos Display Makefile (AVD=$(AVD), SDK_ROOT=$(SDK_ROOT))"
@@ -32,9 +32,6 @@ studio: ## Open this project in Android Studio
 
 build: ## Build the debug APK
 	$(GRADLEW) assembleDebug
-
-test: ## Run debug unit tests
-	$(GRADLEW) testDebugUnitTest
 
 clean: ## Clean Gradle build outputs
 	$(GRADLEW) clean
