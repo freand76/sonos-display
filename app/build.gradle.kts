@@ -2,6 +2,9 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+/** Release signing key, from the environment; release builds are unsigned without it. */
+val signingKeystore: String? = System.getenv("SIGNING_KEYSTORE")
+
 android {
     namespace = "se.sonosdisplay"
     compileSdk = 30
@@ -10,18 +13,34 @@ android {
         applicationId = "se.sonosdisplay"
         minSdk = 23
         targetSdk = 30
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("VERSION_NAME") ?: "dev"
+    }
+
+    signingConfigs {
+        if (signingKeystore != null) {
+            create("release") {
+                storeFile = file(signingKeystore)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
+    }
+    lint {
+        // The app is not published on Google Play.
+        disable += "ExpiredTargetSdkVersion"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
