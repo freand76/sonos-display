@@ -3,6 +3,12 @@
 Turns a cheap Android Wi-Fi photo frame into a "now playing" display for a
 Sonos system.
 
+| Idle | Now playing |
+|---|---|
+| ![Idle screen: an album cover with a glowing clock](docs/screenshots/idle.jpg) | ![Now playing: track details and cover art](docs/screenshots/playing.jpg) |
+
+![Settings screen](docs/screenshots/settings.png)
+
 - **Idle:** a random album cover from your Sonos music library, zoomed to
   fill the screen and shaded, with a glowing 24-hour nixie-style clock on
   top. Optionally the covers come from a folder of images instead (for
@@ -227,6 +233,14 @@ Run `make` for the full list.
 - **Frame stuck on the Wi-Fi screen:** tap the floating back button; if it is
   missing, run `make sideload-only` (it grants the overlay permission) and
   `make launch`.
+
+## Thanks
+
+Thanks to Wes Bos and the contributors of
+[wesbos/photo-frame-dashboard](https://github.com/wesbos/photo-frame-dashboard)
+for their notes on taking over Android photo frames: getting `adb` and root,
+replacing the vendor app and running your own app on them. If your frame
+does not expose `adb` like the Classic10 does, start there.
 
 ## License
 
