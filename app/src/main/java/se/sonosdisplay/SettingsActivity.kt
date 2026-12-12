@@ -382,7 +382,7 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
         val count = IdleCovers(prefs) { emptyList() }.folderImages().size
-        folderStatus.text = if (count > 0) getString(R.string.folder_count, count) else getString(R.string.folder_empty)
+        folderStatus.text = if (count > 0) resources.getQuantityString(R.plurals.folder_count, count, count) else getString(R.string.folder_empty)
     }
 
     private companion object {

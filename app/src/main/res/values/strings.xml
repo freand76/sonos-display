@@ -21,7 +21,10 @@
     <string name="section_covers">Idle covers</string>
     <string name="source_library">Sonos music library</string>
     <string name="source_folder">Images in this folder:</string>
-    <string name="folder_count">%1$d images in the folder</string>
+    <plurals name="folder_count">
+        <item quantity="one">%1$d image in the folder</item>
+        <item quantity="other">%1$d images in the folder</item>
+    </plurals>
     <string name="folder_empty">No images in the folder: idle mode uses the Sonos music library.</string>
     <string name="folder_unused">Not used while the Sonos music library is selected.</string>
     <string name="folder_no_permission">No permission to read the folder.</string>
