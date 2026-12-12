@@ -8,9 +8,11 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Image loading, downscaled close to the size it is shown at. */
 object Bitmaps {
-    private const val MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
+    private const val MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 // largest image download
 
+    /** Decodes an image file to at least [maxW]×[maxH] where possible; null if it does not decode. */
     fun decodeFile(file: File, maxW: Int, maxH: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
@@ -20,8 +22,9 @@ object Bitmaps {
     }
 
     /**
-     * Downloads and decodes an image. Returns null when the server has no
-     * image there (or it does not decode); throws on network errors.
+     * Downloads and decodes an image, like [decodeFile]. Returns null when the
+     * server has no image there or it does not decode; throws [IOException] on
+     * network errors and for images over 8 MB.
      */
     fun download(url: String, maxW: Int, maxH: Int): Bitmap? {
         val conn = URL(url).openConnection() as HttpURLConnection
@@ -51,18 +54,18 @@ object Bitmaps {
     }
 
     /**
-     * A tiny copy of the image; scaled up with filtering it gives a soft,
-     * blurred backdrop without a blur library.
+     * A copy of the image about 32 px across, halved step by step. Scaled up
+     * with filtering it shows as a soft, blurred backdrop.
      */
     fun backdrop(src: Bitmap): Bitmap {
         var b = src
-        // Halve step by step so the result averages the whole image instead of sampling it.
         while (b.width > 32 && b.height > 32) {
             b = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
         }
         return b
     }
 
+    /** The largest power-of-two subsampling that keeps the image at least [maxW]×[maxH]. */
     private fun sampleSize(bounds: BitmapFactory.Options, maxW: Int, maxH: Int): Int {
         var s = 1
         while (bounds.outWidth / (s * 2) >= maxW && bounds.outHeight / (s * 2) >= maxH) s *= 2

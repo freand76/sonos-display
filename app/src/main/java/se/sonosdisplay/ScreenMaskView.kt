@@ -13,9 +13,8 @@ import android.util.AttributeSet
 import android.view.View
 
 /**
- * Drawn on top of every screen: rounded black corners, a soft fade along all
- * edges and a stronger one into the corners, hiding the panel's uneven
- * backlight there.
+ * Drawn on top of every screen: rounded black corners, a soft dark fade along
+ * all edges and a stronger one into the corners.
  */
 class ScreenMaskView @JvmOverloads constructor(
     context: Context,
@@ -38,7 +37,7 @@ class ScreenMaskView @JvmOverloads constructor(
         reload()
     }
 
-    /** Re-reads the corner size from settings. */
+    /** Re-reads the corner radius from settings and redraws. */
     fun reload() {
         cornerRadiusPx = prefs.cornerRadiusDp * density
         rebuild()
@@ -47,6 +46,7 @@ class ScreenMaskView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = rebuild()
 
+    /** Builds the corner path and the edge and corner gradients for the current size. */
     private fun rebuild() {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -58,8 +58,7 @@ class ScreenMaskView @JvmOverloads constructor(
             cornerPath.addRoundRect(RectF(0f, 0f, w, h), cornerRadiusPx, cornerRadiusPx, Path.Direction.CW)
         }
 
-        // A band along each edge, fading inwards. They overlap at the corners,
-        // which therefore get darker than the edges.
+        // A band along each edge, fading inwards; the bands overlap at the corners.
         val e = EDGE_DP * density
         val dark = Color.argb(EDGE_ALPHA, 0, 0, 0)
         val clear = Color.argb(0, 0, 0, 0)
@@ -100,7 +99,7 @@ class ScreenMaskView @JvmOverloads constructor(
     private companion object {
         const val EDGE_DP = 36f // width of the edge fade
         const val EDGE_ALPHA = 110 // darkness at the very edge, 0-255
-        const val CORNER_DP = EDGE_DP // the corner fade reaches as far as the edge fade
-        const val CORNER_ALPHA = 200
+        const val CORNER_DP = EDGE_DP // radius of the corner fade
+        const val CORNER_ALPHA = 200 // darkness in the very corner, 0-255
     }
 }

@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <!-- Two stacked images so a new cover can crossfade over the old one. -->
+        <!-- Two stacked images: a new cover crossfades in over the old one. -->
         <ImageView
             android:id="@+id/idleCoverA"
             android:layout_width="match_parent"
@@ -34,7 +34,7 @@
             android:layout_gravity="center" />
     </FrameLayout>
 
-    <!-- Now playing: cover on the right, away from the weak top-left corner. -->
+    <!-- Now playing: track details on the left, cover on the right. -->
     <FrameLayout
         android:id="@+id/playingLayer"
         android:layout_width="match_parent"

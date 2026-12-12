@@ -7,36 +7,59 @@ import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 
+/**
+ * A speaker in a zone group.
+ *
+ * @property uuid the speaker's id, e.g. "RINCON_…".
+ * @property name the room name.
+ * @property ip the speaker's IP address.
+ * @property invisible true for the hidden half of a stereo pair or a surround speaker.
+ */
 data class Member(val uuid: String, val name: String, val ip: String, val invisible: Boolean)
 
+/** Speakers that play together, controlled through their coordinator. */
 data class ZoneGroup(val coordinatorUuid: String, val members: List<Member>) {
+    /** The member that leads the group, or null if it is not listed. */
     val coordinator: Member? get() = members.firstOrNull { it.uuid == coordinatorUuid }
 }
 
-/** The current source, e.g. a radio station. */
+/** The current source, e.g. a radio station, with its name and logo. */
 data class MediaInfo(val title: String?, val artUrl: String?)
 
+/** A speaker's AVTransport state. */
 enum class TransportState { PLAYING, PAUSED, STOPPED, TRANSITIONING, UNKNOWN }
 
+/**
+ * The track a speaker is playing.
+ *
+ * @property artUrl absolute cover art URL, or null when there is none.
+ * @property positionSec playback position in seconds.
+ * @property durationSec track length in seconds, 0 for streams.
+ * @property isStream true for radio and other streams.
+ * @property trackUri the speaker's URI for the track.
+ */
 data class Track(
     val title: String?,
     val artist: String?,
     val album: String?,
-    /** Absolute URL, or null when the track has no cover art. */
     val artUrl: String?,
     val positionSec: Int,
     val durationSec: Int,
-    /** Radio and other streams: station name and logo live in the media info. */
     val isStream: Boolean,
     val trackUri: String,
 )
 
-/** Local UPnP/SOAP control of Sonos speakers on port 1400. */
+/**
+ * Local UPnP/SOAP control of Sonos speakers on port 1400. All calls block and
+ * throw [IOException] when the speaker cannot be reached or answers with an error.
+ */
 object SonosApi {
+    /** The speakers' HTTP port. */
     const val PORT = 1400
     private const val AV_TRANSPORT = "/MediaRenderer/AVTransport/Control"
     private const val INSTANCE = "<InstanceID>0</InstanceID>"
 
+    /** All zone groups of the household, as reported by the speaker at [ip]. */
     fun zoneGroups(ip: String): List<ZoneGroup> {
         val resp = soap(ip, "/ZoneGroupTopology/Control", "ZoneGroupTopology", "GetZoneGroupState", "")
         val state = XmlText.fields(resp, setOf("ZoneGroupState"))["ZoneGroupState"]
@@ -44,6 +67,7 @@ object SonosApi {
         return parseZoneGroups(state)
     }
 
+    /** Whether the speaker at [ip] is playing, paused or stopped. */
     fun transportState(ip: String): TransportState {
         val resp = soap(ip, AV_TRANSPORT, "AVTransport", "GetTransportInfo", INSTANCE)
         return when (XmlText.fields(resp, setOf("CurrentTransportState"))["CurrentTransportState"]) {
@@ -55,6 +79,10 @@ object SonosApi {
         }
     }
 
+    /**
+     * The track playing on the speaker at [ip]. For streams, title and artist
+     * come from the station's "now playing" text and the art URL is null.
+     */
     fun positionInfo(ip: String): Track {
         val resp = soap(ip, AV_TRANSPORT, "AVTransport", "GetPositionInfo", INSTANCE)
         val f = XmlText.fields(resp, setOf("TrackMetaData", "RelTime", "TrackDuration", "TrackURI"))
@@ -64,13 +92,11 @@ object SonosApi {
         val trackUri = f["TrackURI"].orEmpty()
 
         val stream = meta["streamContent"].clean()?.takeUnless { it.startsWith("ZPSTR_") }
-        // Library tracks carry an empty streamContent too, so only real text counts.
         val isStream = stream != null || STREAM_PREFIXES.any { trackUri.startsWith(it) }
         var title = meta["title"].clean()?.takeUnless { it.startsWith("x-") }
         var artist = meta["creator"].clean()
         var album = meta["album"].clean()
         if (isStream) {
-            // dc:title of a stream is usually the stream's file name, e.g. "p3-aac-320".
             title = null
             artist = null
             if (stream != null) {
@@ -89,8 +115,6 @@ object SonosApi {
             title = title,
             artist = artist,
             album = album,
-            // A stream's track art can be a stale image cached by the speaker; the
-            // station logo from the media info is used instead.
             artUrl = if (isStream) null else absoluteUrl(ip, meta["albumArtURI"].clean()),
             positionSec = parseDuration(f["RelTime"]),
             durationSec = parseDuration(f["TrackDuration"]),
@@ -99,7 +123,7 @@ object SonosApi {
         )
     }
 
-    /** The current source: for radio, the station name and logo. */
+    /** The source playing on the speaker at [ip]: for radio, the station name and logo. */
     fun mediaInfo(ip: String): MediaInfo {
         val resp = soap(ip, AV_TRANSPORT, "AVTransport", "GetMediaInfo", INSTANCE)
         val meta = XmlText.fields(resp, setOf("CurrentURIMetaData"))["CurrentURIMetaData"]
@@ -108,17 +132,20 @@ object SonosApi {
         return MediaInfo(f["title"].clean(), largerLogo(absoluteUrl(ip, f["albumArtURI"].clean())))
     }
 
-    /** TuneIn logos come in sizes t/q/d/g (75-600 px); the URL names the 145 px one. */
+    /** Turns a TuneIn logo URL into the one for the 600 px version of the logo. */
     private fun largerLogo(url: String?): String? =
         url?.replace(TUNEIN_LOGO, "$1g.$2")
 
+    /** A TuneIn logo URL in size t, q or d; the 600 px size is g. */
     private val TUNEIN_LOGO = Regex("""(radiotime-logos\.tunein\.com/[a-z]\d+)[tqd]\.(png|jpg)$""")
 
+    /** The parts of a radio station's "now playing" text. */
     private data class StreamText(val title: String?, val artist: String?, val programme: String?)
 
     /**
-     * Radio "now playing" text: "Artist - Title", or with a programme in front
-     * as Sveriges Radio sends it: "Programme, nu spelas Artist - Title".
+     * Splits a radio station's "now playing" text, either "Artist - Title" or
+     * "Programme, nu spelas Artist - Title". Text without either is returned
+     * as the title.
      */
     private fun parseStreamContent(text: String): StreamText {
         var programme: String? = null
@@ -135,13 +162,14 @@ object SonosApi {
         } else if (marker != null) {
             StreamText(song, null, programme)
         } else {
-            StreamText(text, null, null) // a programme or show name only
+            StreamText(text, null, null)
         }
     }
 
+    /** The marker between programme and song in "now playing" text. */
     private val NOW_PLAYING = Regex("""\b(nu spelas|now playing|nu:|now:)""", RegexOption.IGNORE_CASE)
 
-    /** Cover art paths (relative to the speaker) of every library album that has art. */
+    /** Cover art paths, relative to the speaker, of every music library album that has art. */
     fun libraryAlbumArt(ip: String): List<String> {
         val result = ArrayList<String>()
         var start = 0
@@ -159,6 +187,7 @@ object SonosApi {
         }
     }
 
+    /** [uri] as an absolute URL; paths are resolved against the speaker at [ip]. */
     fun absoluteUrl(ip: String, uri: String?): String? = when {
         uri.isNullOrBlank() -> null
         uri.startsWith("http://") || uri.startsWith("https://") -> uri
@@ -166,17 +195,21 @@ object SonosApi {
         else -> null
     }
 
+    /** Track URI schemes of radio and other streams. */
     private val STREAM_PREFIXES = listOf(
         "x-sonosapi-stream:", "x-sonosapi-radio:", "x-rincon-mp3radio:", "aac:", "hls-radio:", "x-sonosapi-hls:",
     )
 
+    /** The trimmed text, or null when it is blank or "NOT_IMPLEMENTED". */
     private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() && it != "NOT_IMPLEMENTED" }
 
+    /** "H:MM:SS" in seconds; 0 when it does not parse. */
     private fun parseDuration(s: String?): Int {
         val parts = s?.split(":")?.mapNotNull { it.toIntOrNull() } ?: return 0
         return if (parts.size == 3) parts[0] * 3600 + parts[1] * 60 + parts[2] else 0
     }
 
+    /** Parses the ZoneGroupState XML into groups and their members. */
     private fun parseZoneGroups(xml: String): List<ZoneGroup> {
         val groups = ArrayList<ZoneGroup>()
         try {
@@ -213,6 +246,7 @@ object SonosApi {
         return groups
     }
 
+    /** Sends a SOAP [action] to a [service] on the speaker at [ip] and returns the response body. */
     private fun soap(ip: String, path: String, service: String, action: String, args: String): String {
         val body = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
             "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" " +
@@ -256,6 +290,7 @@ internal object XmlText {
         return out
     }
 
+    /** Calls [onStart] with the local name of every start tag. */
     private inline fun parse(xml: String, onStart: (String, XmlPullParser) -> Unit) {
         try {
             val p = Xml.newPullParser()

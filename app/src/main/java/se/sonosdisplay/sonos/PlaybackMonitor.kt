@@ -11,16 +11,28 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
-/** Polls the selected room's group coordinator and reports on the main thread. */
+/**
+ * Polls the selected room's group coordinator every few seconds and reports
+ * the playback state to [listener] on the main thread.
+ */
 class PlaybackMonitor(
     private val context: Context,
     private val prefs: Prefs,
     private val listener: Listener,
 ) {
+    /** Receives playback updates on the main thread. */
     fun interface Listener {
+        /** Called after every poll. */
         fun onPlaybackUpdate(update: Update)
     }
 
+    /**
+     * One poll result.
+     *
+     * @property roomName the selected room.
+     * @property track the playing track; null when stopped or unknown.
+     * @property reachable false after repeated failures to reach the speakers.
+     */
     data class Update(
         val roomName: String?,
         val state: TransportState,
@@ -28,7 +40,7 @@ class PlaybackMonitor(
         val reachable: Boolean,
     )
 
-    /** Visible speakers from the latest group state; used for library browsing too. */
+    /** IP addresses of the visible speakers in the latest group state. */
     @Volatile
     var knownSpeakerIps: List<String> = emptyList()
         private set
@@ -42,6 +54,7 @@ class PlaybackMonitor(
     private var station: MediaInfo? = null
     private var stationFetchedAt = 0L
 
+    /** Starts polling; does nothing if already started. */
     fun start() {
         if (executor != null) return
         executor = Executors.newSingleThreadScheduledExecutor().also {
@@ -49,13 +62,14 @@ class PlaybackMonitor(
         }
     }
 
+    /** Stops polling. Updates still queued are dropped. */
     fun stop() {
         executor?.shutdownNow()
         executor = null
     }
 
+    /** Runs one poll and logs any exception. */
     private fun safeTick() {
-        // An exception escaping a scheduled task would cancel all future runs.
         try {
             tick()
         } catch (t: Throwable) {
@@ -63,6 +77,7 @@ class PlaybackMonitor(
         }
     }
 
+    /** Refreshes the groups when old, polls the selected room and posts the result. */
     private fun tick() {
         val uuid = prefs.roomUuid
         try {
@@ -76,7 +91,6 @@ class PlaybackMonitor(
             val result = try {
                 poll(uuid)
             } catch (e: StaleGroups) {
-                // The room joined or left a group since the last refresh.
                 refreshGroups()
                 poll(uuid)
             }
@@ -86,7 +100,7 @@ class PlaybackMonitor(
         } catch (e: IOException) {
             failures++
             Log.i(TAG, "Sonos unreachable ($failures): ${e.message}")
-            if (failures >= 3) groups = emptyList() // re-resolve, the IP may have changed
+            if (failures >= 3) groups = emptyList()
             post(Update(prefs.roomName, TransportState.UNKNOWN, null, reachable = failures < 3))
         }
     }
@@ -102,7 +116,6 @@ class PlaybackMonitor(
         val coordinator = group.coordinator ?: throw StaleGroups()
         val member = group.members.first { it.uuid == uuid }
         if (coordinator.uuid != uuid) {
-            // Grouped: check the room still follows this coordinator.
             val memberUri = SonosApi.positionInfo(member.ip).trackUri
             if (!memberUri.startsWith(GROUP_MEMBER_URI + coordinator.uuid)) throw StaleGroups()
         }
@@ -110,18 +123,19 @@ class PlaybackMonitor(
         var track: Track? = null
         if (state != TransportState.STOPPED && state != TransportState.UNKNOWN) {
             val raw = SonosApi.positionInfo(coordinator.ip)
-            // A coordinator that itself points elsewhere means the room joined another group.
             if (raw.trackUri.startsWith(GROUP_MEMBER_URI)) throw StaleGroups()
             track = if (raw.isStream) withStation(raw, coordinator.ip) else raw
         }
         return Triple(member.name, track, state)
     }
 
+    /** The cached zone groups no longer match the speakers. */
     private class StaleGroups : IOException("cached zone groups are out of date")
 
     /**
-     * Adds the station name and logo to a stream. Re-read now and then, since
-     * right after a source change the media info can still describe the old one.
+     * Adds the station name and logo to a stream: the station name becomes the
+     * title when there is none, and is shown with the programme as the album.
+     * The station is read again for a new stream and every 20 seconds.
      */
     private fun withStation(track: Track, ip: String): Track {
         val now = SystemClock.elapsedRealtime()
@@ -132,7 +146,6 @@ class PlaybackMonitor(
         }
         val name = station?.title
         return track.copy(
-            // Without "now playing" text the station name is the title.
             title = track.title ?: name,
             album = listOfNotNull(name?.takeIf { it != track.title }, track.album)
                 .joinToString(" · ").ifEmpty { null },
@@ -140,6 +153,10 @@ class PlaybackMonitor(
         )
     }
 
+    /**
+     * Reads the zone groups from the last speaker that answered, then the other
+     * known speakers, then speakers found by discovery.
+     */
     private fun refreshGroups() {
         val candidates = LinkedHashSet<String>()
         prefs.lastSpeakerIp?.let { candidates += it }
@@ -149,6 +166,7 @@ class PlaybackMonitor(
         throw IOException("no Sonos speakers found")
     }
 
+    /** Reads the zone groups from [ip]; false if it does not answer. */
     private fun tryGroups(ip: String): Boolean = try {
         groups = SonosApi.zoneGroups(ip)
         groupsFetchedAt = SystemClock.elapsedRealtime()
@@ -159,15 +177,16 @@ class PlaybackMonitor(
         false
     }
 
+    /** Delivers [update] on the main thread unless polling has stopped. */
     private fun post(update: Update) {
         main.post { if (executor != null) listener.onPlaybackUpdate(update) }
     }
 
     companion object {
         private const val TAG = "PlaybackMonitor"
-        private const val POLL_SEC = 2L
-        private const val GROUPS_MAX_AGE_MS = 30_000L
-        private const val STATION_MAX_AGE_MS = 20_000L
+        private const val POLL_SEC = 2L // poll interval
+        private const val GROUPS_MAX_AGE_MS = 30_000L // re-read the zone groups after this
+        private const val STATION_MAX_AGE_MS = 20_000L // re-read the station after this
 
         /** Track URI of a group member: "x-rincon:<coordinator UUID>". */
         private const val GROUP_MEMBER_URI = "x-rincon:"

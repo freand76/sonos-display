@@ -1,7 +1,9 @@
 package se.sonosdisplay
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 
+/** The app's settings, stored in shared preferences. */
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -10,6 +12,7 @@ class Prefs(context: Context) {
         get() = sp.getString("room_uuid", null)
         set(v) = sp.edit().putString("room_uuid", v).apply()
 
+    /** Name of the selected room. */
     var roomName: String?
         get() = sp.getString("room_name", null)
         set(v) = sp.edit().putString("room_name", v).apply()
@@ -19,29 +22,52 @@ class Prefs(context: Context) {
         get() = sp.getString("last_speaker_ip", null)
         set(v) = sp.edit().putString("last_speaker_ip", v).apply()
 
-    /** Idle covers from a folder instead of the Sonos music library. */
+    /** True to take idle covers from [coverFolder] instead of the Sonos music library. */
     var useCoverFolder: Boolean
         get() = sp.getBoolean("use_cover_folder", false)
         set(v) = sp.edit().putBoolean("use_cover_folder", v).apply()
 
+    /** Folder with idle cover images. */
     var coverFolder: String
         get() = sp.getString("cover_folder", DEFAULT_COVER_FOLDER) ?: DEFAULT_COVER_FOLDER
         set(v) = sp.edit().putString("cover_folder", v).apply()
 
+    /** Minutes between idle cover changes. */
     var idleIntervalMin: Int
         get() = sp.getInt("idle_interval_min", 3)
         set(v) = sp.edit().putInt("idle_interval_min", v).apply()
 
-    /** How long a paused/stopped player keeps the now-playing screen. */
+    /** Seconds the now-playing screen stays after playback pauses or stops. */
     var pauseGraceSec: Int
         get() = sp.getInt("pause_grace_sec", 30)
         set(v) = sp.edit().putInt("pause_grace_sec", v).apply()
 
+    /** Radius of the black rounded screen corners, in dp. */
     var cornerRadiusDp: Int
         get() = sp.getInt("corner_radius_dp", 28)
         set(v) = sp.edit().putInt("corner_radius_dp", v).apply()
 
+    /** True to show the screens in portrait. */
+    var portrait: Boolean
+        get() = sp.getBoolean("portrait", false)
+        set(v) = sp.edit().putBoolean("portrait", v).apply()
+
+    /** True to rotate the screens by 180°. */
+    var upsideDown: Boolean
+        get() = sp.getBoolean("upside_down", false)
+        set(v) = sp.edit().putBoolean("upside_down", v).apply()
+
+    /** The [ActivityInfo] screen orientation that [portrait] and [upsideDown] select. */
+    val screenOrientation: Int
+        get() = when {
+            portrait && upsideDown -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+            portrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            upsideDown -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+
     companion object {
+        /** Default [coverFolder]. */
         const val DEFAULT_COVER_FOLDER = "/sdcard/SonosDisplay/covers"
     }
 }

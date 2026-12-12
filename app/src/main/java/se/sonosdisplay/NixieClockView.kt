@@ -14,7 +14,10 @@ import android.util.AttributeSet
 import android.view.View
 import java.util.Calendar
 
-/** 24-hour HH:MM clock with glowing nixie-style numerals and a neon colon. */
+/**
+ * 24-hour HH:MM clock with glowing nixie-style numerals and a neon colon,
+ * centred in the view and sized to fit it. Updates every minute.
+ */
 class NixieClockView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -39,12 +42,12 @@ class NixieClockView @JvmOverloads constructor(
     }
 
     init {
-        // BlurMaskFilter needs software rendering on API < 28. The view only
-        // redraws once a minute, so this is cheap.
+        // The glow's BlurMaskFilter is drawn by the software renderer only.
         setLayerType(LAYER_TYPE_SOFTWARE, null)
         updateTime()
     }
 
+    /** A paint for the numerals; the glow layers differ in colour and blur. */
     private fun textPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = this@NixieClockView.typeface
         textAlign = Paint.Align.CENTER
@@ -67,6 +70,7 @@ class NixieClockView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    /** Reads the time and redraws when a digit changed. */
     private fun updateTime() {
         val now = Calendar.getInstance()
         val h = now.get(Calendar.HOUR_OF_DAY)
@@ -78,9 +82,10 @@ class NixieClockView @JvmOverloads constructor(
         }
     }
 
+    /** Lays out the digit cells, text size and glow radii for the view size. */
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val units = 4 + COLON // in digit cell widths
-        // Leave room around the digits for the glow to fade out.
+        // The digits use 80 % of the height; the glow fades out around them.
         cellW = minOf(w / units, h * 0.8f / ASPECT)
         val left = (w - cellW * units) / 2
         digitX[0] = left + cellW * 0.5f
@@ -101,6 +106,7 @@ class NixieClockView @JvmOverloads constructor(
         baselineOffset = digitHeight / 2f
     }
 
+    /** Draws each digit and colon dot in layers: haze, wide glow, near glow, core. */
     override fun onDraw(canvas: Canvas) {
         if (cellW <= 0f) return
         val baseline = centerY + baselineOffset

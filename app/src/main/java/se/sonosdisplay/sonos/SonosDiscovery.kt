@@ -10,6 +10,7 @@ import java.net.SocketTimeoutException
 
 /** Finds Sonos speakers with an SSDP M-SEARCH for ZonePlayer devices. */
 object SonosDiscovery {
+    /** The SSDP search request. */
     private const val SEARCH =
         "M-SEARCH * HTTP/1.1\r\n" +
             "HOST: 239.255.255.250:1900\r\n" +
@@ -17,7 +18,10 @@ object SonosDiscovery {
             "MX: 1\r\n" +
             "ST: urn:schemas-upnp-org:device:ZonePlayer:1\r\n\r\n"
 
-    /** Blocking; returns the IP addresses of the speakers that answered. */
+    /**
+     * Sends the search and collects answers for [timeoutMs]. Blocking; returns
+     * the IP addresses of the speakers that answered.
+     */
     fun discover(context: Context, timeoutMs: Long = 2500): List<String> {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val lock = wifi.createMulticastLock("sonos-ssdp").apply {

@@ -27,6 +27,9 @@
     <string name="folder_no_permission">No permission to read the folder.</string>
     <string name="idle_interval">Change cover every %1$d min</string>
     <string name="section_display">Display</string>
+    <string name="landscape">Landscape</string>
+    <string name="portrait">Portrait</string>
+    <string name="upside_down">Upside down</string>
     <string name="pause_grace">Back to idle %1$d s after pause</string>
     <string name="corner_radius">Corner rounding %1$d</string>
     <string name="cd_cover">Album cover</string>

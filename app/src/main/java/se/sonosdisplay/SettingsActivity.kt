@@ -14,6 +14,8 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
 import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -28,8 +30,13 @@ import java.io.IOException
 import java.util.concurrent.Executors
 import android.provider.Settings as SystemSettings
 
+/**
+ * Settings: the Sonos room to follow, Wi-Fi, the idle cover source and
+ * interval, and display options. Changes are saved as they are made.
+ */
 class SettingsActivity : AppCompatActivity() {
 
+    /** A room in the room list, with its label text. */
     private data class RoomRow(val uuid: String, val name: String, val ip: String, val label: String)
 
     private lateinit var prefs: Prefs
@@ -46,8 +53,10 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_settings)
         prefs = Prefs(this)
+        requestedOrientation = prefs.screenOrientation
+        setContentView(R.layout.activity_settings)
+        fitColumns()
 
         mask = findViewById(R.id.mask)
         roomStatus = findViewById(R.id.roomStatus)
@@ -83,6 +92,19 @@ class SettingsActivity : AppCompatActivity() {
             false
         }
 
+        val orientationGroup = findViewById<RadioGroup>(R.id.orientationGroup)
+        orientationGroup.check(if (prefs.portrait) R.id.orientationPortrait else R.id.orientationLandscape)
+        orientationGroup.setOnCheckedChangeListener { _, checkedId ->
+            prefs.portrait = checkedId == R.id.orientationPortrait
+            requestedOrientation = prefs.screenOrientation
+        }
+        val upsideDown = findViewById<CheckBox>(R.id.upsideDown)
+        upsideDown.isChecked = prefs.upsideDown
+        upsideDown.setOnCheckedChangeListener { _, checked ->
+            prefs.upsideDown = checked
+            requestedOrientation = prefs.screenOrientation
+        }
+
         bindSeek(R.id.intervalSeek, R.id.intervalLabel, R.string.idle_interval,
             toValue = { it + 1 }, toProgress = { it - 1 }, get = { prefs.idleIntervalMin }) { prefs.idleIntervalMin = it }
         bindSeek(R.id.graceSeek, R.id.graceLabel, R.string.pause_grace,
@@ -114,6 +136,30 @@ class SettingsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    /** Side by side on wide screens, one column below the other on narrow ones. */
+    private fun fitColumns() {
+        val widthDp = resources.configuration.screenWidthDp
+        val wide = widthDp >= WIDE_DP
+        val density = resources.displayMetrics.density
+        val start = ((if (wide) 96 else 32) * density).toInt()
+        val end = ((if (wide) 48 else 32) * density).toInt()
+        val header = findViewById<View>(R.id.header)
+        header.setPaddingRelative(start, header.paddingTop, end, header.paddingBottom)
+        val columns = findViewById<LinearLayout>(R.id.columns)
+        columns.setPaddingRelative(start, columns.paddingTop, end, columns.paddingBottom)
+        if (wide) return
+        columns.orientation = LinearLayout.VERTICAL
+        for (id in intArrayOf(R.id.leftColumn, R.id.rightColumn)) {
+            val column = findViewById<View>(id)
+            column.layoutParams = (column.layoutParams as LinearLayout.LayoutParams).apply {
+                width = LinearLayout.LayoutParams.MATCH_PARENT
+                weight = 0f
+                marginEnd = 0
+            }
+        }
+    }
+
+    /** Binds a seek bar and its label to a setting; [toValue] and [toProgress] convert between them. */
     private fun bindSeek(
         seekId: Int, labelId: Int, format: Int,
         toValue: (Int) -> Int, toProgress: (Int) -> Int,
@@ -133,6 +179,7 @@ class SettingsActivity : AppCompatActivity() {
         })
     }
 
+    /** Searches for rooms in the background and lists them. */
     private fun searchRooms() {
         roomStatus.setText(R.string.searching)
         searchButton.isEnabled = false
@@ -150,7 +197,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    /** Blocking: discovers speakers and lists the visible rooms with their group's state. */
+    /** Blocking: discovers speakers and lists the visible rooms with their group and its state. */
     private fun findRooms(): List<RoomRow> {
         val ips = LinkedHashSet<String>()
         prefs.lastSpeakerIp?.let { ips += it }
@@ -181,6 +228,7 @@ class SettingsActivity : AppCompatActivity() {
         return result.sortedBy { it.name }
     }
 
+    /** Fills the room list and checks the selected room. */
     private fun showRooms(found: List<RoomRow>) {
         rows = found
         roomGroup.removeAllViews()
@@ -204,6 +252,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** Shows the network name, signal level and IP address. */
     private fun updateWifiStatus() {
         val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val info = wifi.connectionInfo
@@ -218,8 +267,8 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /**
-     * The frame has no Back or Home key, so while the system Wi-Fi screen is
-     * open a floating button over it closes it again.
+     * Opens the system Wi-Fi settings with a floating button over them that
+     * closes them again. Needs the "display over other apps" permission.
      */
     private fun openWifiSettings() {
         if (!canDrawOverlays()) {
@@ -235,9 +284,11 @@ class SettingsActivity : AppCompatActivity() {
         showBackOverlay()
     }
 
+    /** True when the app may show windows over other apps. */
     private fun canDrawOverlays() =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M || SystemSettings.canDrawOverlays(this)
 
+    /** Adds the floating "Back to Sonos Display" button in the bottom-right corner. */
     private fun showBackOverlay() {
         removeBackOverlay()
         val button = Button(this).apply {
@@ -252,7 +303,7 @@ class SettingsActivity : AppCompatActivity() {
                 finishActivity(REQUEST_WIFI)
             }
         }
-        @Suppress("DEPRECATION") // TYPE_APPLICATION_OVERLAY needs API 26; the frame runs API 23.
+        @Suppress("DEPRECATION") // TYPE_PHONE: the overlay window type before API 26
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -274,17 +325,20 @@ class SettingsActivity : AppCompatActivity() {
         backOverlay = button
     }
 
+    /** Removes the floating back button, if shown. */
     private fun removeBackOverlay() {
         backOverlay?.let { runCatching { windowManager.removeView(it) } }
         backOverlay = null
     }
 
+    /** Saves the entered cover folder. */
     private fun saveFolder() {
         val folder = folderEdit.text.toString().trim()
         if (folder.isNotEmpty() && folder != prefs.coverFolder) prefs.coverFolder = folder
         updateFolderStatus()
     }
 
+    /** Shows whether the cover folder is used, readable and how many images it has. */
     private fun updateFolderStatus() {
         if (!prefs.useCoverFolder) {
             folderStatus.setText(R.string.folder_unused)
@@ -301,6 +355,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private companion object {
-        const val REQUEST_WIFI = 1
+        const val REQUEST_WIFI = 1 // request code of the system Wi-Fi screen
+        const val WIDE_DP = 900 // minimum width for two columns
     }
 }

@@ -11,6 +11,7 @@
         android:orientation="vertical">
 
         <LinearLayout
+            android:id="@+id/header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -42,7 +43,9 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
+            <!-- Two columns; stacked into one on narrow (portrait) screens. -->
             <LinearLayout
+                android:id="@+id/columns"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:baselineAligned="false"
@@ -53,6 +56,7 @@
 
                 <!-- Left column: room and Wi-Fi. -->
                 <LinearLayout
+                    android:id="@+id/leftColumn"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="48dp"
@@ -102,6 +106,7 @@
 
                 <!-- Right column: covers and display. -->
                 <LinearLayout
+                    android:id="@+id/rightColumn"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -162,6 +167,44 @@
                         android:max="29" />
 
                     <TextView style="@style/SettingsSection" android:text="@string/section_display" />
+
+                    <RadioGroup
+                        android:id="@+id/orientationGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <RadioButton
+                            android:id="@+id/orientationLandscape"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="32dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/landscape"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+
+                        <RadioButton
+                            android:id="@+id/orientationPortrait"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/portrait"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+                    </RadioGroup>
+
+                    <CheckBox
+                        android:id="@+id/upsideDown"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp"
+                        android:text="@string/upside_down"
+                        android:textColor="@color/text_primary"
+                        android:textSize="20sp" />
 
                     <TextView
                         android:id="@+id/graceLabel"

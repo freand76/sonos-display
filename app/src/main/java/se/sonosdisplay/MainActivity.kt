@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -29,11 +30,13 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * The frame's home screen. Idle: a random shaded cover with a nixie clock.
- * While the selected Sonos room plays: its cover art and track details.
+ * The home screen. Idle: a random shaded cover with a nixie clock. While the
+ * selected Sonos room plays: its cover art and track details, on a blurred
+ * copy of the cover.
  */
 class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
 
+    /** Which screen is shown. */
     private enum class Mode { IDLE, PLAYING }
 
     private lateinit var prefs: Prefs
@@ -60,9 +63,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     private var lastPlayingAt = 0L
     /** Art URL currently shown; NOT_SHOWN forces the next track to set its art, even "none". */
     private var shownArtUrl: String? = NOT_SHOWN
+    /** True once an idle cover is shown. */
     private var hasIdleCover = false
     private var idleLoading = false
+    /** The root size the layout was last scaled for, width in the high 32 bits. */
+    private var scaledSize = 0L
 
+    /** Changes the idle cover every [Prefs.idleIntervalMin] minutes. */
     private val idleTick = object : Runnable {
         override fun run() {
             if (mode == Mode.IDLE || !hasIdleCover) loadIdleCover()
@@ -72,10 +79,12 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        requestedOrientation = prefs.screenOrientation
         setContentView(R.layout.activity_main)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        fitToScreen()
 
-        prefs = Prefs(this)
         monitor = PlaybackMonitor(applicationContext, prefs, this)
         idleCovers = IdleCovers(prefs) { monitor.knownSpeakerIps }
 
@@ -106,6 +115,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
 
     override fun onStart() {
         super.onStart()
+        requestedOrientation = prefs.screenOrientation
         mask.reload()
         monitor.start()
         handler.post(idleTick)
@@ -128,6 +138,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         if (hasFocus) hideSystemBars()
     }
 
+    /** Menu and Enter open the settings. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_ENTER) {
             openSettings()
@@ -138,9 +149,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // This is the home screen; there is nothing to go back to.
+        // Back does nothing on the home screen.
     }
 
+    /** Loads a new idle cover once storage access was granted or denied. */
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         hasIdleCover = false
@@ -148,8 +160,27 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         handler.post(idleTick)
     }
 
+    /** Scales the layout with [Scaler] whenever the window size changes. */
+    private fun fitToScreen() {
+        val root = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        root.addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+            val w = right - left
+            val h = bottom - top
+            val size = w.toLong() shl 32 or h.toLong()
+            if (w > 0 && h > 0 && size != scaledSize) {
+                scaledSize = size
+                v.post { Scaler.apply(v, Scaler.factor(v, w, h)) }
+            }
+        }
+    }
+
+    /** Opens the settings screen. */
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
+    /**
+     * Shows the playing track, or returns to idle once playback has been
+     * paused or stopped for [Prefs.pauseGraceSec] seconds.
+     */
     override fun onPlaybackUpdate(update: PlaybackMonitor.Update) {
         val track = update.track
         val now = SystemClock.elapsedRealtime()
@@ -164,6 +195,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         }
     }
 
+    /** Shows the track details and loads its cover art when it changed. */
     private fun showTrack(track: Track, roomName: String?) {
         setText(titleView, track.title)
         setText(artistView, track.artist)
@@ -183,9 +215,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
             showArt(null)
             return
         }
+        val coverPx = maxOf(playingCover.layoutParams.width, MIN_COVER_PX)
         artWorker.execute {
             val bitmap = try {
-                Bitmaps.download(url, COVER_PX, COVER_PX)
+                Bitmaps.download(url, coverPx, coverPx)
             } catch (e: IOException) {
                 Log.i(TAG, "cover download failed: ${e.message}")
                 null
@@ -195,13 +228,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         }
     }
 
-    /** Without art the track details take the whole screen; nothing is drawn in its place. */
+    /** Shows the cover and backdrop; without a cover the track details take the whole width. */
     private fun showArt(cover: Bitmap?, backdrop: Bitmap? = null) {
         playingCover.setImageBitmap(cover)
         playingCover.visibility = if (cover != null) View.VISIBLE else View.GONE
         playingBackdrop.setImageBitmap(backdrop)
     }
 
+    /** Crossfades between the idle and the now-playing screen. */
     private fun setMode(next: Mode) {
         if (next == mode) return
         mode = next
@@ -213,11 +247,12 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         show.animate().alpha(1f).setDuration(FADE_MS)
         hide.animate().alpha(0f).setDuration(FADE_MS).withEndAction { hide.visibility = View.GONE }
         if (next == Mode.IDLE) {
-            shownArtUrl = NOT_SHOWN // re-show the art when playback resumes
+            shownArtUrl = NOT_SHOWN
             loadIdleCover()
         }
     }
 
+    /** Loads the next idle cover in the background; retries after 10 s while none is shown. */
     private fun loadIdleCover() {
         if (idleLoading) return
         idleLoading = true
@@ -234,19 +269,18 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
                 if (bitmap != null) {
                     crossfadeIdle(bitmap)
                 } else if (!hasIdleCover) {
-                    // Speakers may not be discovered yet right after start.
                     handler.postDelayed({ loadIdleCover() }, IDLE_RETRY_MS)
                 }
             }
         }
     }
 
+    /** Fades [bitmap] in over the current idle cover, below the clock. */
     private fun crossfadeIdle(bitmap: Bitmap) {
         idleBack.animate().cancel()
         idleBack.setImageBitmap(bitmap)
         idleBack.alpha = 0f
         idleBack.bringToFront()
-        // Keep the clock above both covers.
         findViewById<View>(R.id.clock).bringToFront()
         val old = idleFront
         idleBack.animate().alpha(1f).setDuration(if (hasIdleCover) FADE_MS * 2 else FADE_MS)
@@ -256,12 +290,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         hasIdleCover = true
     }
 
+    /** Sets [text] on [view] and hides the view when the text is blank. */
     private fun setText(view: TextView, text: String?) {
         view.text = text
         view.visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
     }
 
-    // WindowInsetsController needs API 30; the frame runs API 23.
+    /** Sticky immersive full screen: no status or navigation bar. */
     @Suppress("DEPRECATION")
     private fun hideSystemBars() {
         window.decorView.systemUiVisibility = (
@@ -276,13 +311,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
 
     private companion object {
         const val TAG = "SonosDisplay"
-        const val FADE_MS = 700L
-        const val COVER_PX = 640
-        const val IDLE_RETRY_MS = 10_000L
-        const val NOT_SHOWN = "\u0000not-shown"
+        const val FADE_MS = 700L // screen crossfade duration
+        const val MIN_COVER_PX = 320 // smallest size covers are downloaded at
+        const val IDLE_RETRY_MS = 10_000L // retry delay while no idle cover is shown
+        const val NOT_SHOWN = "\u0000not-shown" // shownArtUrl before any art is shown
         const val IDLE_SHADE = 120 // 0-255 brightness multiplier for idle covers
-        const val BACKDROP_SHADE = 70
+        const val BACKDROP_SHADE = 70 // 0-255 brightness multiplier for the now-playing backdrop
 
+        /** A filter that darkens an image to [level]/255 of its brightness. */
         fun shade(level: Int) = PorterDuffColorFilter(Color.rgb(level, level, level), PorterDuff.Mode.MULTIPLY)
     }
 }

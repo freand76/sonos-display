@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fallback for API < 26, where adaptive icons are not supported. -->
+<!-- Launcher icon for API < 26, which has no adaptive icons. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/ic_launcher_background" />
     <item android:drawable="@drawable/ic_launcher_foreground" />

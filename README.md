@@ -15,7 +15,10 @@ Sonos system.
   also when it is grouped with other rooms; joining and leaving groups is
   picked up within a few seconds.
 - **Settings** on the frame itself: room, Wi-Fi, idle cover source and
-  interval, pause grace period and corner rounding.
+  interval, pause grace period, corner rounding and orientation
+  (landscape or portrait, optionally upside down).
+- **Any screen size:** the screens are drawn for 1280×800 (800×1280 in
+  portrait) and scaled to fit the actual screen.
 - The app replaces the frame's own photo app as the home screen, so the
   frame boots straight into it.
 
@@ -29,9 +32,8 @@ Developed and tested on a **Joyhong "Classic10"** 10" Wi-Fi photo frame
 (API 23), 1280×800 landscape panel. It ships with the WaoPhoto frame app and
 exposes `adb` over Wi-Fi on port 5555, with a root shell.
 
-Other Android 6+ frames with a 1280×800 landscape screen and `adb` access
-should work too. The layout is made for that screen size; phones and other
-screen sizes are not supported yet.
+Other Android 6+ frames with `adb` access should work too, whatever their
+screen size; the layout scales to fit, e.g. a 1024×600 frame.
 
 ## Building
 
@@ -177,6 +179,7 @@ or unreadable folder falls back to the library.
 | `MainActivity.kt` | The home screen: idle and now-playing modes |
 | `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings |
 | `NixieClockView.kt`, `ScreenMaskView.kt` | The clock, and the corner/edge mask |
+| `Scaler.kt` | Scales the layouts to the screen size |
 
 Source files are under `app/src/main/java/se/sonosdisplay/`. The selected
 room is stored by its speaker's UUID, so changing IP addresses are handled.
