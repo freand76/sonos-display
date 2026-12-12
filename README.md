@@ -44,9 +44,17 @@ exposes `adb` over Wi-Fi on port 5555, with a root shell.
 Other Android 6+ frames with `adb` access should work too, whatever their
 screen size; the layout scales to fit, e.g. a 1024×600 frame.
 
+## Download
+
+Signed APKs are attached to each
+[release](https://github.com/freand76/sonos-display/releases). A newer
+release installs over an older one and keeps the settings. Builds of every
+commit on `main` are under the repository's
+[Actions](https://github.com/freand76/sonos-display/actions) tab.
+
 ## Building
 
-You need:
+To build the app yourself, you need:
 
 - `make`, `adb` and a JDK 17 or newer to start Gradle (Gradle downloads the
   JDK 25 toolchain it builds with by itself).
@@ -100,6 +108,17 @@ make frame-run
 This builds the app, installs it, grants its permissions (storage, and
 "draw over other apps" for the Wi-Fi back button, using `appops`) and
 starts it.
+
+To install a downloaded release APK instead:
+
+```bash
+adb -s $SERIAL install -r -g SonosDisplay-1.0.0.apk
+adb -s $SERIAL shell appops set se.sonosdisplay SYSTEM_ALERT_WINDOW allow
+```
+
+A release APK and a debug build you made yourself are signed with
+different keys, so one does not install over the other: uninstall the app
+first (`make uninstall`), which also clears its settings.
 
 ### 3. Pick the Sonos room
 
@@ -194,6 +213,14 @@ Source files are under `app/src/main/java/se/sonosdisplay/`. The selected
 room is stored by its speaker's UUID, so changing IP addresses are handled.
 Playback is always read from the room's group coordinator, since group
 members only point at it.
+
+## Releases
+
+Every push builds a signed release APK with GitHub Actions
+(`.github/workflows/build.yml`); pushing a tag `vX.Y.Z` also publishes it as
+a GitHub release. The signing key lives in the repository secrets
+`KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
+`SIGNING_KEY_PASSWORD`. Without them the release APK is unsigned.
 
 ## Make targets
 
