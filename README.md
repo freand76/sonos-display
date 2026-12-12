@@ -36,8 +36,8 @@ Sonos is controlled locally over the speakers' UPnP/SOAP interface on port
 
 ## Hardware
 
-Developed and tested on a **Joyhong "Classic10"** 10" Wi-Fi photo frame
-(sold under the Frameo brand): Allwinner A33, 1 GB RAM, Android 6.0.1
+Developed and tested on a **Dragon Touch 10.1" WiFi** photo frame (made by
+Joyhong, model name "Classic10"): Allwinner A33, 1 GB RAM, Android 6.0.1
 (API 23), 1280×800 landscape panel. It ships with the WaoPhoto frame app and
 exposes `adb` over Wi-Fi on port 5555, with a root shell.
 
