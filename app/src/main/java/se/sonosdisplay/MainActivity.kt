@@ -122,8 +122,6 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
             handler.postDelayed({ updateOffHours() }, PEEK_MS + 100)
         }
 
-        idleFront.colorFilter = shade(IDLE_SHADE)
-        idleBack.colorFilter = shade(IDLE_SHADE)
         playingBackdrop.colorFilter = shade(BACKDROP_SHADE)
         findViewById<View>(R.id.settingsButton).setOnClickListener { openSettings() }
 
@@ -138,6 +136,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         super.onStart()
         requestedOrientation = prefs.screenOrientation
         mask.reload()
+        applyIdleLook()
         monitor.start()
         handler.post(idleTick)
         handler.post(offHoursTick)
@@ -277,6 +276,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         updateOffHours()
     }
 
+    /** Applies the idle darkening and clock settings. */
+    private fun applyIdleLook() {
+        val filter = shade(255 * (100 - prefs.idleDarkenPct) / 100)
+        idleFront.colorFilter = filter
+        idleBack.colorFilter = filter
+        findViewById<View>(R.id.clock).visibility = if (prefs.showClock) View.VISIBLE else View.GONE
+    }
+
     /**
      * Blacks out the idle screen and dims the backlight to its minimum during
      * the off hours, unless something plays or a tap lifted it a moment ago.
@@ -371,7 +378,6 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         const val OFF_HOURS_CHECK_MS = 30_000L // off-hours check interval
         const val PEEK_MS = 30_000L // how long a tap lifts the off-hours black screen
         const val NOT_SHOWN = "\u0000not-shown" // shownArtUrl before any art is shown
-        const val IDLE_SHADE = 120 // 0-255 brightness multiplier for idle covers
         const val BACKDROP_SHADE = 70 // 0-255 brightness multiplier for the now-playing backdrop
 
         /** A filter that darkens an image to [level]/255 of its brightness. */

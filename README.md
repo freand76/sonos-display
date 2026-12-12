@@ -13,8 +13,8 @@ Sonos system.
 ![Settings screen](docs/screenshots/settings.png)
 
 - **Idle:** a random album cover from your Sonos music library, zoomed to
-  fill the screen and shaded, with a glowing 24-hour nixie-style clock on
-  top. Optionally the covers come from a folder of images instead (for
+  fill the screen and darkened, with a glowing 24-hour nixie-style clock
+  on top. Optionally the covers come from a folder of images instead (for
   example an SD card).
 - **Now playing:** while the selected room plays, its cover art, title,
   artist, album and progress. Radio shows the station logo, the station and
@@ -24,11 +24,12 @@ Sonos system.
   also when it is grouped with other rooms; joining and leaving groups is
   picked up within a few seconds.
 - **Settings** on the frame itself: room, Wi-Fi, idle cover source and
-  interval, pause grace period, corner rounding, orientation (landscape
+  interval, how much the covers are darkened, the clock on or off, pause
+  grace period, corner rounding, orientation (landscape
   or portrait, optionally upside down), brightness and off hours.
 - **Off hours:** at night the idle screen goes black with the backlight
   at its minimum. Music that plays is still shown, and a tap shows the
-  clock for 30 seconds.
+  idle screen for 30 seconds.
 - **Any screen size:** the screens are drawn for 1280×800 (800×1280 in
   portrait) and scaled to fit the actual screen.
 - The app replaces the frame's own photo app as the home screen, so the

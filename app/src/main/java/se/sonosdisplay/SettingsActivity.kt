@@ -108,6 +108,11 @@ class SettingsActivity : AppCompatActivity() {
 
         bindSeek(R.id.intervalSeek, R.id.intervalLabel, { getString(R.string.idle_interval, it) },
             toValue = { it + 1 }, toProgress = { it - 1 }, get = { prefs.idleIntervalMin }) { prefs.idleIntervalMin = it }
+        bindSeek(R.id.darkenSeek, R.id.darkenLabel, { getString(R.string.idle_darken, "$it %") },
+            toValue = { it * 5 }, toProgress = { it / 5 }, get = { prefs.idleDarkenPct }) { prefs.idleDarkenPct = it }
+        val showClock = findViewById<CheckBox>(R.id.showClock)
+        showClock.isChecked = prefs.showClock
+        showClock.setOnCheckedChangeListener { _, checked -> prefs.showClock = checked }
         bindSeek(R.id.brightnessSeek, R.id.brightnessLabel,
             { if (it == 0) getString(R.string.brightness_system) else getString(R.string.brightness, "$it %") },
             toValue = { it * 5 }, toProgress = { it / 5 }, get = { prefs.brightnessPct }) {

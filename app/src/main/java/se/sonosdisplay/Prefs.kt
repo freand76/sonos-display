@@ -38,6 +38,16 @@ class Prefs(context: Context) {
         get() = sp.getInt("idle_interval_min", 3)
         set(v) = sp.edit().putInt("idle_interval_min", v).apply()
 
+    /** How much the idle covers are darkened, in percent. */
+    var idleDarkenPct: Int
+        get() = sp.getInt("idle_darken_pct", 50)
+        set(v) = sp.edit().putInt("idle_darken_pct", v).apply()
+
+    /** True to show the nixie clock on the idle screen. */
+    var showClock: Boolean
+        get() = sp.getBoolean("show_clock", true)
+        set(v) = sp.edit().putBoolean("show_clock", v).apply()
+
     /** Seconds the now-playing screen stays after playback pauses or stops. */
     var pauseGraceSec: Int
         get() = sp.getInt("pause_grace_sec", 30)

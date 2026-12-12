@@ -39,6 +39,8 @@
     <string name="off_hours_hint">Music that plays is still shown. Tap the black screen to see the clock.</string>
     <string name="portrait">Portrait</string>
     <string name="upside_down">Upside down</string>
+    <string name="idle_darken">Darken covers %1$s</string>
+    <string name="show_clock">Show the clock</string>
     <string name="pause_grace">Back to idle %1$d s after pause</string>
     <string name="corner_radius">Corner rounding %1$d</string>
     <string name="cd_cover">Album cover</string>
