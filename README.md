@@ -3,6 +3,9 @@
 Turns a cheap Android Wi-Fi photo frame into a "now playing" display for a
 Sonos system.
 
+**[Download the latest release](https://github.com/freand76/sonos-display/releases/latest)**
+(signed APK, Android 6.0 or newer)
+
 | Idle | Now playing |
 |---|---|
 | ![Idle screen: an album cover with a glowing clock](docs/screenshots/idle.jpg) | ![Now playing: track details and cover art](docs/screenshots/playing.jpg) |
@@ -47,7 +50,10 @@ screen size; the layout scales to fit, e.g. a 1024×600 frame.
 ## Download
 
 Signed APKs are attached to each
-[release](https://github.com/freand76/sonos-display/releases). A newer
+[release](https://github.com/freand76/sonos-display/releases); the newest
+is always at
+[releases/latest](https://github.com/freand76/sonos-display/releases/latest).
+A newer
 release installs over an older one and keeps the settings. Builds of every
 commit on `main` are under the repository's
 [Actions](https://github.com/freand76/sonos-display/actions) tab.
