@@ -26,6 +26,7 @@ import se.sonosdisplay.sonos.PlaybackMonitor
 import se.sonosdisplay.sonos.TransportState
 import se.sonosdisplay.sonos.Track
 import java.io.IOException
+import java.util.Calendar
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -58,6 +59,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     private lateinit var roomView: TextView
     private lateinit var progress: ProgressBar
     private lateinit var mask: ScreenMaskView
+    private lateinit var offHoursCover: View
 
     private var mode = Mode.IDLE
     private var lastPlayingAt = 0L
@@ -66,14 +68,27 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     /** True once an idle cover is shown. */
     private var hasIdleCover = false
     private var idleLoading = false
+    /** True while the off-hours black screen is shown. */
+    private var offHoursDark = false
+    /** Until this [SystemClock.elapsedRealtime], a tap has lifted the off-hours black screen. */
+    private var peekUntil = 0L
+
     /** The root size the layout was last scaled for, width in the high 32 bits. */
     private var scaledSize = 0L
 
     /** Changes the idle cover every [Prefs.idleIntervalMin] minutes. */
     private val idleTick = object : Runnable {
         override fun run() {
-            if (mode == Mode.IDLE || !hasIdleCover) loadIdleCover()
+            if ((mode == Mode.IDLE && !offHoursDark) || !hasIdleCover) loadIdleCover()
             handler.postDelayed(this, prefs.idleIntervalMin * 60_000L)
+        }
+    }
+
+    /** Checks the off hours twice a minute. */
+    private val offHoursTick = object : Runnable {
+        override fun run() {
+            updateOffHours()
+            handler.postDelayed(this, OFF_HOURS_CHECK_MS)
         }
     }
 
@@ -100,6 +115,12 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         roomView = findViewById(R.id.room)
         progress = findViewById(R.id.progress)
         mask = findViewById(R.id.mask)
+        offHoursCover = findViewById(R.id.offHoursCover)
+        offHoursCover.setOnClickListener {
+            peekUntil = SystemClock.elapsedRealtime() + PEEK_MS
+            updateOffHours()
+            handler.postDelayed({ updateOffHours() }, PEEK_MS + 100)
+        }
 
         idleFront.colorFilter = shade(IDLE_SHADE)
         idleBack.colorFilter = shade(IDLE_SHADE)
@@ -119,11 +140,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         mask.reload()
         monitor.start()
         handler.post(idleTick)
+        handler.post(offHoursTick)
+        applyBrightness()
     }
 
     override fun onStop() {
         monitor.stop()
         handler.removeCallbacks(idleTick)
+        handler.removeCallbacks(offHoursTick)
         super.onStop()
     }
 
@@ -250,6 +274,36 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
             shownArtUrl = NOT_SHOWN
             loadIdleCover()
         }
+        updateOffHours()
+    }
+
+    /**
+     * Blacks out the idle screen and dims the backlight to its minimum during
+     * the off hours, unless something plays or a tap lifted it a moment ago.
+     */
+    private fun updateOffHours() {
+        val now = Calendar.getInstance()
+        val minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        val dark = mode == Mode.IDLE && prefs.isOffHours(minute) && SystemClock.elapsedRealtime() >= peekUntil
+        if (dark == offHoursDark) return
+        offHoursDark = dark
+        offHoursCover.animate().cancel()
+        if (dark) {
+            offHoursCover.alpha = 0f
+            offHoursCover.visibility = View.VISIBLE
+            offHoursCover.animate().alpha(1f).setDuration(FADE_MS * 2)
+        } else {
+            offHoursCover.animate().alpha(0f).setDuration(FADE_MS)
+                .withEndAction { offHoursCover.visibility = View.GONE }
+        }
+        applyBrightness()
+    }
+
+    /** Minimum backlight during the off hours, else the brightness from settings. */
+    private fun applyBrightness() {
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (offHoursDark) 0f else prefs.windowBrightness
+        }
     }
 
     /** Loads the next idle cover in the background; retries after 10 s while none is shown. */
@@ -314,6 +368,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         const val FADE_MS = 700L // screen crossfade duration
         const val MIN_COVER_PX = 320 // smallest size covers are downloaded at
         const val IDLE_RETRY_MS = 10_000L // retry delay while no idle cover is shown
+        const val OFF_HOURS_CHECK_MS = 30_000L // off-hours check interval
+        const val PEEK_MS = 30_000L // how long a tap lifts the off-hours black screen
         const val NOT_SHOWN = "\u0000not-shown" // shownArtUrl before any art is shown
         const val IDLE_SHADE = 120 // 0-255 brightness multiplier for idle covers
         const val BACKDROP_SHADE = 70 // 0-255 brightness multiplier for the now-playing backdrop

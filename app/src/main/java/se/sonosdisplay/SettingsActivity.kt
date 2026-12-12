@@ -27,6 +27,7 @@ import se.sonosdisplay.sonos.SonosApi
 import se.sonosdisplay.sonos.SonosDiscovery
 import se.sonosdisplay.sonos.TransportState
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.Executors
 import android.provider.Settings as SystemSettings
 
@@ -105,15 +106,23 @@ class SettingsActivity : AppCompatActivity() {
             requestedOrientation = prefs.screenOrientation
         }
 
-        bindSeek(R.id.intervalSeek, R.id.intervalLabel, R.string.idle_interval,
+        bindSeek(R.id.intervalSeek, R.id.intervalLabel, { getString(R.string.idle_interval, it) },
             toValue = { it + 1 }, toProgress = { it - 1 }, get = { prefs.idleIntervalMin }) { prefs.idleIntervalMin = it }
-        bindSeek(R.id.graceSeek, R.id.graceLabel, R.string.pause_grace,
+        bindSeek(R.id.brightnessSeek, R.id.brightnessLabel,
+            { if (it == 0) getString(R.string.brightness_system) else getString(R.string.brightness, "$it %") },
+            toValue = { it * 5 }, toProgress = { it / 5 }, get = { prefs.brightnessPct }) {
+            prefs.brightnessPct = it
+            applyBrightness()
+        }
+        applyBrightness()
+        bindSeek(R.id.graceSeek, R.id.graceLabel, { getString(R.string.pause_grace, it) },
             toValue = { it * 5 }, toProgress = { it / 5 }, get = { prefs.pauseGraceSec }) { prefs.pauseGraceSec = it }
-        bindSeek(R.id.cornerSeek, R.id.cornerLabel, R.string.corner_radius,
+        bindSeek(R.id.cornerSeek, R.id.cornerLabel, { getString(R.string.corner_radius, it) },
             toValue = { it }, toProgress = { it }, get = { prefs.cornerRadiusDp }) {
             prefs.cornerRadiusDp = it
             mask.reload()
         }
+        bindOffHours()
 
         searchRooms()
     }
@@ -159,19 +168,41 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    /** Binds a seek bar and its label to a setting; [toValue] and [toProgress] convert between them. */
+    /** Shows the settings screen at the chosen brightness. */
+    private fun applyBrightness() {
+        window.attributes = window.attributes.apply { screenBrightness = prefs.windowBrightness }
+    }
+
+    /** Off hours switch and its start and end times, in quarter hours. */
+    private fun bindOffHours() {
+        val box = findViewById<CheckBox>(R.id.offHours)
+        val seeks = listOf(findViewById<SeekBar>(R.id.offStartSeek), findViewById<SeekBar>(R.id.offEndSeek))
+        box.isChecked = prefs.offHours
+        seeks.forEach { it.isEnabled = prefs.offHours }
+        box.setOnCheckedChangeListener { _, checked ->
+            prefs.offHours = checked
+            seeks.forEach { it.isEnabled = checked }
+        }
+        fun clock(min: Int) = String.format(Locale.ROOT, "%02d:%02d", min / 60, min % 60)
+        bindSeek(R.id.offStartSeek, R.id.offStartLabel, { getString(R.string.off_from, clock(it)) },
+            toValue = { it * 15 }, toProgress = { it / 15 }, get = { prefs.offStartMin }) { prefs.offStartMin = it }
+        bindSeek(R.id.offEndSeek, R.id.offEndLabel, { getString(R.string.off_until, clock(it)) },
+            toValue = { it * 15 }, toProgress = { it / 15 }, get = { prefs.offEndMin }) { prefs.offEndMin = it }
+    }
+
+    /** Binds a seek bar and its [label] text to a setting; [toValue] and [toProgress] convert between them. */
     private fun bindSeek(
-        seekId: Int, labelId: Int, format: Int,
+        seekId: Int, labelId: Int, label: (Int) -> String,
         toValue: (Int) -> Int, toProgress: (Int) -> Int,
         get: () -> Int, set: (Int) -> Unit,
     ) {
         val seek = findViewById<SeekBar>(seekId)
-        val label = findViewById<TextView>(labelId)
+        val labelView = findViewById<TextView>(labelId)
         seek.progress = toProgress(get())
-        label.text = getString(format, toValue(seek.progress))
+        labelView.text = label(toValue(seek.progress))
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                label.text = getString(format, toValue(progress))
+                labelView.text = label(toValue(progress))
                 if (fromUser) set(toValue(progress))
             }
             override fun onStartTrackingTouch(bar: SeekBar) = Unit

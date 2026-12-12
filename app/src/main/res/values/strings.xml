@@ -28,6 +28,12 @@
     <string name="idle_interval">Change cover every %1$d min</string>
     <string name="section_display">Display</string>
     <string name="landscape">Landscape</string>
+    <string name="brightness">Brightness %1$s</string>
+    <string name="brightness_system">Brightness: system setting</string>
+    <string name="off_hours">Black screen during off hours</string>
+    <string name="off_from">Off from %1$s</string>
+    <string name="off_until">On again at %1$s</string>
+    <string name="off_hours_hint">Music that plays is still shown. Tap the black screen to see the clock.</string>
     <string name="portrait">Portrait</string>
     <string name="upside_down">Upside down</string>
     <string name="pause_grace">Back to idle %1$d s after pause</string>

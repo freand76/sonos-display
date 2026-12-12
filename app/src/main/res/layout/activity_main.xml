@@ -137,6 +137,16 @@
         android:scaleType="fitCenter"
         android:src="@drawable/ic_settings" />
 
+    <!-- Off hours: covers the idle screen in black; a tap shows the clock for a while. -->
+    <View
+        android:id="@+id/offHoursCover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black"
+        android:clickable="true"
+        android:focusable="false"
+        android:visibility="gone" />
+
     <se.sonosdisplay.ScreenMaskView
         android:id="@+id/mask"
         android:layout_width="match_parent"

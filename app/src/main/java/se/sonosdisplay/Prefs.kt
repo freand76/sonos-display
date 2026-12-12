@@ -2,6 +2,7 @@ package se.sonosdisplay
 
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.view.WindowManager
 
 /** The app's settings, stored in shared preferences. */
 class Prefs(context: Context) {
@@ -46,6 +47,42 @@ class Prefs(context: Context) {
     var cornerRadiusDp: Int
         get() = sp.getInt("corner_radius_dp", 28)
         set(v) = sp.edit().putInt("corner_radius_dp", v).apply()
+
+    /** Backlight brightness in percent outside the off hours; 0 for the system setting. */
+    var brightnessPct: Int
+        get() = sp.getInt("brightness_pct", 0)
+        set(v) = sp.edit().putInt("brightness_pct", v).apply()
+
+    /** [brightnessPct] as a window brightness: 0-1, or "none" for the system setting. */
+    val windowBrightness: Float
+        get() = brightnessPct.let { if (it <= 0) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else it / 100f }
+
+    /** True to black out the idle screen between [offStartMin] and [offEndMin]. */
+    var offHours: Boolean
+        get() = sp.getBoolean("off_hours", false)
+        set(v) = sp.edit().putBoolean("off_hours", v).apply()
+
+    /** Start of the off hours, in minutes after midnight. */
+    var offStartMin: Int
+        get() = sp.getInt("off_start_min", 23 * 60)
+        set(v) = sp.edit().putInt("off_start_min", v).apply()
+
+    /** End of the off hours, in minutes after midnight. */
+    var offEndMin: Int
+        get() = sp.getInt("off_end_min", 7 * 60)
+        set(v) = sp.edit().putInt("off_end_min", v).apply()
+
+    /** True when off hours are enabled and [minuteOfDay] lies within them; they may span midnight. */
+    fun isOffHours(minuteOfDay: Int): Boolean {
+        if (!offHours) return false
+        val start = offStartMin
+        val end = offEndMin
+        return when {
+            start == end -> false
+            start < end -> minuteOfDay in start until end
+            else -> minuteOfDay >= start || minuteOfDay < end
+        }
+    }
 
     /** True to show the screens in portrait. */
     var portrait: Boolean

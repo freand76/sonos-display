@@ -15,8 +15,11 @@ Sonos system.
   also when it is grouped with other rooms; joining and leaving groups is
   picked up within a few seconds.
 - **Settings** on the frame itself: room, Wi-Fi, idle cover source and
-  interval, pause grace period, corner rounding and orientation
-  (landscape or portrait, optionally upside down).
+  interval, pause grace period, corner rounding, orientation (landscape
+  or portrait, optionally upside down), brightness and off hours.
+- **Off hours:** at night the idle screen goes black with the backlight
+  at its minimum. Music that plays is still shown, and a tap shows the
+  clock for 30 seconds.
 - **Any screen size:** the screens are drawn for 1280×800 (800×1280 in
   portrait) and scaled to fit the actual screen.
 - The app replaces the frame's own photo app as the home screen, so the
