@@ -6,6 +6,7 @@ import java.io.IOException
 import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
 
 /**
  * A speaker in a zone group.
@@ -260,32 +261,114 @@ object SonosApi {
 
     /**
      * Replaces the queue of the group coordinator at [ip], whose id is
-     * [coordinatorUuid], with [album] and starts playing it.
+     * [coordinatorUuid], with [album] and starts playing it. The album is
+     * queued folder by folder (see [albumFolders]), so it plays in full.
      */
     fun playAlbum(ip: String, coordinatorUuid: String, album: LibraryAlbum) {
-        val didl = "<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
-            "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" " +
-            "xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" " +
-            "xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\">" +
-            "<container id=\"${escape(album.id)}\" parentID=\"A:ALBUM\" restricted=\"true\">" +
-            "<dc:title>${escape(album.title)}</dc:title>" +
-            "<upnp:class>object.container.album.musicAlbum</upnp:class>" +
-            "<desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">" +
-            "RINCON_AssociatedZPUDN</desc></container></DIDL-Lite>"
+        val folders = albumFolders(ip, album)
         soap(ip, AV_TRANSPORT, "AVTransport", "RemoveAllTracksFromQueue", INSTANCE)
-        soap(
-            ip, AV_TRANSPORT, "AVTransport", "AddURIToQueue",
-            "$INSTANCE<EnqueuedURI>${escape(album.uri.replace(PLAYLIST_SPEAKER, "$1$coordinatorUuid#"))}</EnqueuedURI>" +
-                "<EnqueuedURIMetaData>${escape(didl)}</EnqueuedURIMetaData>" +
-                "<DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued>" +
-                "<EnqueueAsNext>0</EnqueueAsNext>",
-        )
+        if (folders.isEmpty()) {
+            val uri = album.uri.replace(PLAYLIST_SPEAKER, "$1$coordinatorUuid#")
+            enqueue(ip, uri, containerDidl(album.id, "A:ALBUM", album.title, "object.container.album.musicAlbum"))
+        } else {
+            for (folder in folders) {
+                val name = folder.substringAfterLast('/')
+                enqueue(
+                    ip, "x-rincon-playlist:$coordinatorUuid#$folder",
+                    containerDidl(folder, folder.substringBeforeLast('/'), name, "object.container"),
+                )
+            }
+        }
         soap(
             ip, AV_TRANSPORT, "AVTransport", "SetAVTransportURI",
             "$INSTANCE<CurrentURI>x-rincon-queue:$coordinatorUuid#0</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>",
         )
         play(ip)
     }
+
+    /** Adds [uri], described by [didl], to the end of the queue. */
+    private fun enqueue(ip: String, uri: String, didl: String) {
+        soap(
+            ip, AV_TRANSPORT, "AVTransport", "AddURIToQueue",
+            "$INSTANCE<EnqueuedURI>${escape(uri)}</EnqueuedURI>" +
+                "<EnqueuedURIMetaData>${escape(didl)}</EnqueuedURIMetaData>" +
+                "<DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued>" +
+                "<EnqueueAsNext>0</EnqueueAsNext>",
+        )
+    }
+
+    private fun containerDidl(id: String, parentId: String, title: String, upnpClass: String) =
+        "<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
+            "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" " +
+            "xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" " +
+            "xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\">" +
+            "<container id=\"${escape(id)}\" parentID=\"${escape(parentId)}\" restricted=\"true\">" +
+            "<dc:title>${escape(title)}</dc:title>" +
+            "<upnp:class>$upnpClass</upnp:class>" +
+            "<desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">" +
+            "RINCON_AssociatedZPUDN</desc></container></DIDL-Lite>"
+
+    /**
+     * The music library folders ("S://host/share/dir") that hold [album], in
+     * track order. The speaker's album index can lose or split albums, while
+     * its folders always hold every track, so albums are queued by folder:
+     * those of the tracks the index lists, or else the folder of the cover's
+     * track. Empty when neither is known.
+     */
+    private fun albumFolders(ip: String, album: LibraryAlbum): List<String> {
+        val folders = LinkedHashSet<String>()
+        try {
+            albumTrackFiles(ip, album.id).mapNotNullTo(folders) { folderOf(it) }
+        } catch (e: IOException) {
+            // The cover's folder below still plays the album.
+        }
+        if (folders.isEmpty()) coverFile(album.artPath)?.let { file -> folderOf(file)?.let { folders += it } }
+        return folders.toList()
+    }
+
+    /** The file URIs ("x-file-cifs://...") of the tracks the index lists for album [id]. */
+    private fun albumTrackFiles(ip: String, id: String): List<String> {
+        val files = ArrayList<String>()
+        var start = 0
+        while (true) {
+            val args = "<ObjectID>${escape(id)}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag>" +
+                "<Filter>res</Filter><StartingIndex>$start</StartingIndex>" +
+                "<RequestedCount>200</RequestedCount><SortCriteria></SortCriteria>"
+            val resp = soap(ip, "/MediaServer/ContentDirectory/Control", "ContentDirectory", "Browse", args)
+            val f = XmlText.fields(resp, setOf("Result", "NumberReturned", "TotalMatches"))
+            f["Result"]?.let { files += texts(it, "res") }
+            val returned = f["NumberReturned"]?.toIntOrNull() ?: 0
+            val total = f["TotalMatches"]?.toIntOrNull() ?: 0
+            start += returned
+            if (returned == 0 || start >= total) return files
+        }
+    }
+
+    /** The text of every [name] element in [xml]. */
+    private fun texts(xml: String, name: String): List<String> {
+        val out = ArrayList<String>()
+        try {
+            val p = Xml.newPullParser()
+            p.setInput(StringReader(xml))
+            while (p.next() != XmlPullParser.END_DOCUMENT) {
+                if (p.eventType == XmlPullParser.START_TAG && p.name?.substringAfter(':') == name) out += p.nextText()
+            }
+        } catch (e: Exception) {
+            throw IOException("Bad browse result", e)
+        }
+        return out
+    }
+
+    /** The track file of a library cover path: "/getaa?...&u=<file URI>". */
+    private fun coverFile(artPath: String): String? =
+        artPath.substringAfter('?').split('&').firstOrNull { it.startsWith("u=") }
+            ?.let { URLDecoder.decode(it.substring(2), "UTF-8") }
+
+    /** The folder id of a library file URI: "x-file-cifs://h/s/d/f.m4a" gives "S://h/s/d". */
+    private fun folderOf(file: String): String? =
+        if (file.startsWith(FILE_SCHEME)) "S:" + file.removePrefix(FILE_SCHEME).substringBeforeLast('/') else null
+
+    private const val FILE_SCHEME = "x-file-cifs:"
 
     /** The speaker id in a library album URI: "x-rincon-playlist:<speaker>#<album id>". */
     private val PLAYLIST_SPEAKER = Regex("""^(x-rincon-playlist:)[^#]+#""")
