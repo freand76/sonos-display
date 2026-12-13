@@ -255,7 +255,7 @@ object SonosApi {
         soap(ip, AV_TRANSPORT, "AVTransport", "RemoveAllTracksFromQueue", INSTANCE)
         soap(
             ip, AV_TRANSPORT, "AVTransport", "AddURIToQueue",
-            "$INSTANCE<EnqueuedURI>${escape(album.uri)}</EnqueuedURI>" +
+            "$INSTANCE<EnqueuedURI>${escape(album.uri.replace(PLAYLIST_SPEAKER, "$1$coordinatorUuid#"))}</EnqueuedURI>" +
                 "<EnqueuedURIMetaData>${escape(didl)}</EnqueuedURIMetaData>" +
                 "<DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued>" +
                 "<EnqueueAsNext>0</EnqueueAsNext>",
@@ -266,6 +266,12 @@ object SonosApi {
         )
         play(ip)
     }
+
+    /** The speaker id in a library album URI: "x-rincon-playlist:<speaker>#<album id>". */
+    private val PLAYLIST_SPEAKER = Regex("""^(x-rincon-playlist:)[^#]+#""")
+
+    /** Elements of a library album that [parseAlbums] reads. */
+    private val ALBUM_FIELDS = setOf("title", "creator", "albumArtURI", "res")
 
     /** [text] with the XML special characters escaped. */
     private fun escape(text: String): String = text
@@ -287,7 +293,7 @@ object SonosApi {
                         f.clear()
                     }
                     p.eventType == XmlPullParser.START_TAG && id != null &&
-                        local in setOf("title", "creator", "albumArtURI", "res") -> f[local!!] = p.nextText()
+                        local in ALBUM_FIELDS -> f[local!!] = p.nextText()
                     p.eventType == XmlPullParser.END_TAG && local == "container" -> {
                         val art = f["albumArtURI"].clean()
                         val uri = f["res"].clean()

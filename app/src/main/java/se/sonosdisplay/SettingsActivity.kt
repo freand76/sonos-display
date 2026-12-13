@@ -6,8 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
-import android.os.Build
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -15,8 +15,8 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.LinearLayout
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.SeekBar
@@ -325,8 +325,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /** True when the app may show windows over other apps. */
-    private fun canDrawOverlays() =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || SystemSettings.canDrawOverlays(this)
+    private fun canDrawOverlays() = SystemSettings.canDrawOverlays(this)
 
     /** Adds the floating "Back to Sonos Display" button in the bottom-right corner. */
     private fun showBackOverlay() {

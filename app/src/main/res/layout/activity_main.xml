@@ -156,7 +156,7 @@
                         android:contentDescription="@string/cd_play_pause"
                         android:padding="22dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/ic_pause" />
+                        android:src="@drawable/ic_play" />
 
                     <ImageButton
                         android:id="@+id/next"
@@ -204,7 +204,7 @@
         android:scaleType="fitCenter"
         android:src="@drawable/ic_settings" />
 
-    <!-- Off hours: covers the idle screen in black; a tap shows the clock for a while. -->
+    <!-- Off hours: covers the idle screen in black; a tap lifts it for a while. -->
     <View
         android:id="@+id/offHoursCover"
         android:layout_width="match_parent"
