@@ -189,6 +189,8 @@
         </LinearLayout>
     </FrameLayout>
 
+    <include layout="@layout/play_prompt" />
+
     <ImageButton
         android:id="@+id/settingsButton"
         android:layout_width="64dp"

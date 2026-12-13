@@ -50,6 +50,11 @@ class PlaybackMonitor(
     var coordinatorIp: String? = null
         private set
 
+    /** Id of the selected room's group coordinator, once a poll has found it. */
+    @Volatile
+    var coordinatorUuid: String? = null
+        private set
+
     private val main = Handler(Looper.getMainLooper())
     private var executor: ScheduledExecutorService? = null
     private var groups: List<ZoneGroup> = emptyList()
@@ -146,6 +151,7 @@ class PlaybackMonitor(
             if (!memberUri.startsWith(GROUP_MEMBER_URI + coordinator.uuid)) throw StaleGroups()
         }
         coordinatorIp = coordinator.ip
+        coordinatorUuid = coordinator.uuid
         val state = SonosApi.transportState(coordinator.ip)
         var track: Track? = null
         if (state != TransportState.STOPPED && state != TransportState.UNKNOWN) {

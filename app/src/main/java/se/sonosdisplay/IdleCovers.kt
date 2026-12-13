@@ -3,9 +3,13 @@ package se.sonosdisplay
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
+import se.sonosdisplay.sonos.LibraryAlbum
 import se.sonosdisplay.sonos.SonosApi
 import java.io.File
 import java.io.IOException
+
+/** An idle cover, with its album when it comes from the music library. */
+class IdleCover(val bitmap: Bitmap, val album: LibraryAlbum?)
 
 /**
  * Random covers for idle mode: album art from the Sonos music library, or,
@@ -19,7 +23,7 @@ class IdleCovers(
     private val prefs: Prefs,
     private val speakerIps: () -> List<String>,
 ) {
-    private var libraryArt: List<String> = emptyList()
+    private var library: List<LibraryAlbum> = emptyList()
     private var libraryIp: String? = null
     private var libraryLoadedAt = 0L
     private val missingArt = HashSet<String>()
@@ -36,8 +40,9 @@ class IdleCovers(
             ?.toList().orEmpty()
 
     /** The next random cover, decoded for a [maxW]×[maxH] screen; null if none could be loaded. */
-    fun next(maxW: Int, maxH: Int): Bitmap? =
-        (if (prefs.useCoverFolder) nextFromFolder(maxW, maxH) else null) ?: nextFromLibrary(maxW, maxH)
+    fun next(maxW: Int, maxH: Int): IdleCover? =
+        (if (prefs.useCoverFolder) nextFromFolder(maxW, maxH)?.let { IdleCover(it, null) } else null)
+            ?: nextFromLibrary(maxW, maxH)
 
     /** A random image from the cover folder, trying up to five files. */
     private fun nextFromFolder(maxW: Int, maxH: Int): Bitmap? {
@@ -52,37 +57,38 @@ class IdleCovers(
      * A random library cover, trying up to six albums. Albums whose art the
      * speaker cannot serve are not tried again.
      */
-    private fun nextFromLibrary(maxW: Int, maxH: Int): Bitmap? {
+    private fun nextFromLibrary(maxW: Int, maxH: Int): IdleCover? {
         ensureLibrary()
         val ip = libraryIp ?: return null
-        for (uri in pickOrder(libraryArt.filterNot { it in missingArt }).take(6)) {
+        val byArt = library.associateBy { it.artPath }
+        for (uri in pickOrder(byArt.keys.filterNot { it in missingArt }).take(6)) {
             try {
                 val bitmap = Bitmaps.download("http://$ip:${SonosApi.PORT}$uri", maxW, maxH)
                 if (bitmap != null) {
                     lastPick = uri
-                    return bitmap
+                    return IdleCover(bitmap, byArt[uri])
                 }
                 missingArt += uri
             } catch (e: IOException) {
                 Log.i(TAG, "library speaker $ip unreachable: ${e.message}")
-                libraryArt = emptyList()
+                library = emptyList()
                 return null
             }
         }
         return null
     }
 
-    /** Reads the library's album art list when it is missing or older than six hours. */
+    /** Reads the library's album list when it is missing or older than six hours. */
     private fun ensureLibrary() {
         val fresh = SystemClock.elapsedRealtime() - libraryLoadedAt < LIBRARY_MAX_AGE_MS
-        if (libraryArt.isNotEmpty() && fresh) return
+        if (library.isNotEmpty() && fresh) return
         for (ip in speakerIps()) {
             try {
-                libraryArt = SonosApi.libraryAlbumArt(ip)
+                library = SonosApi.libraryAlbums(ip)
                 libraryIp = ip
                 libraryLoadedAt = SystemClock.elapsedRealtime()
-                librarySize = libraryArt.size
-                Log.i(TAG, "library: ${libraryArt.size} albums with art via $ip")
+                librarySize = library.size
+                Log.i(TAG, "library: ${library.size} albums with art via $ip")
                 return
             } catch (e: IOException) {
                 Log.i(TAG, "library browse on $ip failed: ${e.message}")

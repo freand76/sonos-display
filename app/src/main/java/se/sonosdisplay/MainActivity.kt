@@ -23,6 +23,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import se.sonosdisplay.sonos.LibraryAlbum
 import se.sonosdisplay.sonos.PlaybackMonitor
 import se.sonosdisplay.sonos.SonosApi
 import se.sonosdisplay.sonos.TransportState
@@ -63,6 +64,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     private lateinit var mask: ScreenMaskView
     private lateinit var offHoursCover: View
     private lateinit var controls: View
+    private lateinit var playPrompt: View
     private lateinit var playPause: ImageButton
     private lateinit var previousButton: View
     private lateinit var nextButton: View
@@ -71,6 +73,16 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     private var lastPlayingAt = 0L
     /** Art URL currently shown; NOT_SHOWN forces the next track to set its art, even "none". */
     private var shownArtUrl: String? = NOT_SHOWN
+    /** The library album of the idle cover shown, or null for a folder image. */
+    private var shownAlbum: LibraryAlbum? = null
+    /** The idle cover shown, for the play prompt. */
+    private var shownCover: Bitmap? = null
+    /** The album the play prompt asks about. */
+    private var promptAlbum: LibraryAlbum? = null
+
+    /** Closes the play prompt when nobody answers it. */
+    private val hidePrompt = Runnable { showPlayPrompt(false) }
+
     /** True once an idle cover is shown. */
     private var hasIdleCover = false
     private var idleLoading = false
@@ -101,7 +113,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     /** Changes the idle cover every [Prefs.idleIntervalMin] minutes. */
     private val idleTick = object : Runnable {
         override fun run() {
-            if ((mode == Mode.IDLE && !offHoursDark) || !hasIdleCover) loadIdleCover()
+            val idleShown = mode == Mode.IDLE && !offHoursDark && playPrompt.visibility != View.VISIBLE
+            if (idleShown || !hasIdleCover) loadIdleCover()
             handler.postDelayed(this, prefs.idleIntervalMin * 60_000L)
         }
     }
@@ -146,6 +159,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
 
         playingBackdrop.colorFilter = shade(BACKDROP_SHADE)
         bindControls()
+        bindPlayPrompt()
         findViewById<View>(R.id.settingsButton).setOnClickListener { openSettings() }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -274,6 +288,50 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         findViewById<View>(R.id.volumeUp).setOnClickListener { changeVolume(VOLUME_STEP) }
     }
 
+    /** Wires the tap on the idle screen that offers to play the cover's album. */
+    private fun bindPlayPrompt() {
+        playPrompt = findViewById(R.id.playPrompt)
+        idleLayer.setOnClickListener { showPlayPrompt(true) }
+        playPrompt.setOnClickListener { showPlayPrompt(false) }
+        findViewById<View>(R.id.promptCancel).setOnClickListener { showPlayPrompt(false) }
+        findViewById<View>(R.id.promptPlay).setOnClickListener {
+            val album = promptAlbum
+            showPlayPrompt(false)
+            if (album != null) {
+                monitor.control({ ip ->
+                    val uuid = monitor.coordinatorUuid ?: throw IOException("no group coordinator yet")
+                    SonosApi.playAlbum(ip, uuid, album)
+                })
+            }
+        }
+    }
+
+    /**
+     * Shows the prompt for the album of the idle cover, or hides it. Nothing
+     * is shown for folder images or before a room is chosen.
+     */
+    private fun showPlayPrompt(show: Boolean) {
+        handler.removeCallbacks(hidePrompt)
+        playPrompt.animate().cancel()
+        val album = shownAlbum
+        val room = prefs.roomName
+        if (show && album != null && room != null && mode == Mode.IDLE) {
+            promptAlbum = album
+            findViewById<TextView>(R.id.promptAlbum).text = album.title
+            setText(findViewById(R.id.promptArtist), album.artist)
+            findViewById<TextView>(R.id.promptRoom).text = getString(R.string.play_in_room, room)
+            findViewById<ImageView>(R.id.promptCover).setImageBitmap(shownCover)
+            playPrompt.alpha = 0f
+            playPrompt.visibility = View.VISIBLE
+            playPrompt.animate().alpha(1f).setDuration(CONTROLS_FADE_MS)
+            handler.postDelayed(hidePrompt, PROMPT_SHOWN_MS)
+        } else if (playPrompt.visibility == View.VISIBLE) {
+            promptAlbum = null
+            playPrompt.animate().alpha(0f).setDuration(CONTROLS_FADE_MS)
+                .withEndAction { playPrompt.visibility = View.GONE }
+        }
+    }
+
     /** Sends [command] to the speakers and keeps the controls shown a while longer. */
     private fun onControl(command: (String) -> Unit) {
         lastPlayingAt = SystemClock.elapsedRealtime()
@@ -385,6 +443,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         show.visibility = View.VISIBLE
         show.animate().alpha(1f).setDuration(FADE_MS)
         hide.animate().alpha(0f).setDuration(FADE_MS).withEndAction { hide.visibility = View.GONE }
+        showPlayPrompt(false)
         if (next == Mode.IDLE) {
             showControls(false, animate = false)
             shownArtUrl = NOT_SHOWN
@@ -413,6 +472,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         offHoursDark = dark
         offHoursCover.animate().cancel()
         if (dark) {
+            showPlayPrompt(false)
             offHoursCover.alpha = 0f
             offHoursCover.visibility = View.VISIBLE
             offHoursCover.animate().alpha(1f).setDuration(FADE_MS * 2)
@@ -436,7 +496,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         idleLoading = true
         val metrics = resources.displayMetrics
         idleWorker.execute {
-            val bitmap = try {
+            val cover = try {
                 idleCovers.next(metrics.widthPixels, metrics.heightPixels)
             } catch (e: Exception) {
                 Log.w(TAG, "idle cover failed", e)
@@ -444,8 +504,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
             }
             runOnUiThread {
                 idleLoading = false
-                if (bitmap != null) {
-                    crossfadeIdle(bitmap)
+                if (cover != null) {
+                    shownAlbum = cover.album
+                    shownCover = cover.bitmap
+                    crossfadeIdle(cover.bitmap)
                 } else if (!hasIdleCover) {
                     handler.postDelayed({ loadIdleCover() }, IDLE_RETRY_MS)
                 }
@@ -496,6 +558,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         const val PEEK_MS = 30_000L // how long a tap lifts the off-hours black screen
         const val NOT_SHOWN = "\u0000not-shown" // shownArtUrl before any art is shown
         const val CONTROLS_SHOWN_MS = 8_000L // how long a tap shows the playback controls
+        const val PROMPT_SHOWN_MS = 15_000L // how long the play prompt waits for an answer
         const val CONTROLS_FADE_MS = 250L // playback controls fade duration
         const val VOLUME_STEP = 2 // volume change per tap on a volume button
         const val VOLUME_SHOWN_MS = 3_000L // how long the volume shows next to the room name

@@ -51,6 +51,10 @@
     <string name="controls_tap">On tap</string>
     <string name="controls_always">Always</string>
     <string name="room_volume">%1$s · volume %2$d</string>
+    <string name="play_album_question">Play this album?</string>
+    <string name="play_in_room">In %1$s</string>
+    <string name="play">Play</string>
+    <string name="cancel">Cancel</string>
     <string name="pause_grace">Back to idle %1$d s after pause</string>
     <string name="corner_radius">Corner rounding %1$d</string>
     <string name="cd_cover">Album cover</string>

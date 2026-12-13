@@ -23,6 +23,22 @@ data class ZoneGroup(val coordinatorUuid: String, val members: List<Member>) {
     val coordinator: Member? get() = members.firstOrNull { it.uuid == coordinatorUuid }
 }
 
+/**
+ * An album in the Sonos music library.
+ *
+ * @property id the library object id, e.g. "A:ALBUM/Blue%20Lines".
+ * @property artist the album artist, or null when unknown.
+ * @property artPath cover art path on the speaker.
+ * @property uri the URI that queues the album's tracks.
+ */
+data class LibraryAlbum(
+    val id: String,
+    val title: String,
+    val artist: String?,
+    val artPath: String,
+    val uri: String,
+)
+
 /** The current source, e.g. a radio station, with its name and logo. */
 data class MediaInfo(val title: String?, val artUrl: String?)
 
@@ -204,22 +220,94 @@ object SonosApi {
     /** The marker between programme and song in "now playing" text. */
     private val NOW_PLAYING = Regex("""\b(nu spelas|now playing|nu:|now:)""", RegexOption.IGNORE_CASE)
 
-    /** Cover art paths, relative to the speaker, of every music library album that has art. */
-    fun libraryAlbumArt(ip: String): List<String> {
-        val result = ArrayList<String>()
+    /** Every music library album that has cover art and can be queued. */
+    fun libraryAlbums(ip: String): List<LibraryAlbum> {
+        val result = ArrayList<LibraryAlbum>()
         var start = 0
         while (true) {
             val args = "<ObjectID>A:ALBUM</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag>" +
-                "<Filter>upnp:albumArtURI</Filter><StartingIndex>$start</StartingIndex>" +
+                "<Filter>dc:title,dc:creator,upnp:albumArtURI,res</Filter><StartingIndex>$start</StartingIndex>" +
                 "<RequestedCount>200</RequestedCount><SortCriteria></SortCriteria>"
             val resp = soap(ip, "/MediaServer/ContentDirectory/Control", "ContentDirectory", "Browse", args)
             val f = XmlText.fields(resp, setOf("Result", "NumberReturned", "TotalMatches"))
-            f["Result"]?.let { didl -> XmlText.all(didl, "albumArtURI").mapNotNullTo(result) { it.clean() } }
+            f["Result"]?.let { result += parseAlbums(it) }
             val returned = f["NumberReturned"]?.toIntOrNull() ?: 0
             val total = f["TotalMatches"]?.toIntOrNull() ?: 0
             start += returned
             if (returned == 0 || start >= total) return result
         }
+    }
+
+    /**
+     * Replaces the queue of the group coordinator at [ip], whose id is
+     * [coordinatorUuid], with [album] and starts playing it.
+     */
+    fun playAlbum(ip: String, coordinatorUuid: String, album: LibraryAlbum) {
+        val didl = "<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
+            "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" " +
+            "xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" " +
+            "xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\">" +
+            "<container id=\"${escape(album.id)}\" parentID=\"A:ALBUM\" restricted=\"true\">" +
+            "<dc:title>${escape(album.title)}</dc:title>" +
+            "<upnp:class>object.container.album.musicAlbum</upnp:class>" +
+            "<desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">" +
+            "RINCON_AssociatedZPUDN</desc></container></DIDL-Lite>"
+        soap(ip, AV_TRANSPORT, "AVTransport", "RemoveAllTracksFromQueue", INSTANCE)
+        soap(
+            ip, AV_TRANSPORT, "AVTransport", "AddURIToQueue",
+            "$INSTANCE<EnqueuedURI>${escape(album.uri)}</EnqueuedURI>" +
+                "<EnqueuedURIMetaData>${escape(didl)}</EnqueuedURIMetaData>" +
+                "<DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued>" +
+                "<EnqueueAsNext>0</EnqueueAsNext>",
+        )
+        soap(
+            ip, AV_TRANSPORT, "AVTransport", "SetAVTransportURI",
+            "$INSTANCE<CurrentURI>x-rincon-queue:$coordinatorUuid#0</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>",
+        )
+        play(ip)
+    }
+
+    /** [text] with the XML special characters escaped. */
+    private fun escape(text: String): String = text
+        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    /** The albums in a library Browse result; those without art or a queue URI are left out. */
+    private fun parseAlbums(didl: String): List<LibraryAlbum> {
+        val albums = ArrayList<LibraryAlbum>()
+        try {
+            val p = Xml.newPullParser()
+            p.setInput(StringReader(didl))
+            var id: String? = null
+            val f = HashMap<String, String>()
+            while (p.next() != XmlPullParser.END_DOCUMENT) {
+                val local = p.name?.substringAfter(':')
+                when {
+                    p.eventType == XmlPullParser.START_TAG && local == "container" -> {
+                        id = p.getAttributeValue(null, "id")
+                        f.clear()
+                    }
+                    p.eventType == XmlPullParser.START_TAG && id != null &&
+                        local in setOf("title", "creator", "albumArtURI", "res") -> f[local!!] = p.nextText()
+                    p.eventType == XmlPullParser.END_TAG && local == "container" -> {
+                        val art = f["albumArtURI"].clean()
+                        val uri = f["res"].clean()
+                        if (id != null && art != null && uri != null) {
+                            albums += LibraryAlbum(
+                                id = id,
+                                title = f["title"].clean() ?: id.substringAfterLast('/'),
+                                artist = f["creator"].clean()?.takeUnless { it.startsWith("(") },
+                                artPath = art,
+                                uri = uri,
+                            )
+                        }
+                        id = null
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            throw IOException("Bad album list", e)
+        }
+        return albums
     }
 
     /** [uri] as an absolute URL; paths are resolved against the speaker at [ip]. */
@@ -315,13 +403,6 @@ internal object XmlText {
         parse(xml) { local, p ->
             if (local in names && local !in out) out[local] = p.nextText()
         }
-        return out
-    }
-
-    /** Text of every element with the given local name. */
-    fun all(xml: String, name: String): List<String> {
-        val out = ArrayList<String>()
-        parse(xml) { local, p -> if (local == name) out += p.nextText() }
         return out
     }
 
