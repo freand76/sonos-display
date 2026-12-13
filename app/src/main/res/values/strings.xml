@@ -41,6 +41,16 @@
     <string name="upside_down">Upside down</string>
     <string name="idle_darken">Darken covers %1$s</string>
     <string name="show_clock">Show the clock</string>
+    <string name="cd_volume_down">Volume down</string>
+    <string name="cd_volume_up">Volume up</string>
+    <string name="cd_previous">Previous track</string>
+    <string name="cd_next">Next track</string>
+    <string name="cd_play_pause">Play or pause</string>
+    <string name="play_controls">Playback controls</string>
+    <string name="controls_off">Off</string>
+    <string name="controls_tap">On tap</string>
+    <string name="controls_always">Always</string>
+    <string name="room_volume">%1$s · volume %2$d</string>
     <string name="pause_grace">Back to idle %1$d s after pause</string>
     <string name="corner_radius">Corner rounding %1$d</string>
     <string name="cd_cover">Album cover</string>

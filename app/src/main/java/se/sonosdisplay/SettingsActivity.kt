@@ -122,6 +122,10 @@ class SettingsActivity : AppCompatActivity() {
         applyBrightness()
         bindSeek(R.id.graceSeek, R.id.graceLabel, { getString(R.string.pause_grace, it) },
             toValue = { it * 5 }, toProgress = { it / 5 }, get = { prefs.pauseGraceSec }) { prefs.pauseGraceSec = it }
+        val controlsIds = listOf(R.id.controlsOff, R.id.controlsTap, R.id.controlsAlways)
+        val controlsGroup = findViewById<RadioGroup>(R.id.controlsGroup)
+        controlsGroup.check(controlsIds[prefs.playControls.coerceIn(controlsIds.indices)])
+        controlsGroup.setOnCheckedChangeListener { _, checkedId -> prefs.playControls = controlsIds.indexOf(checkedId) }
         bindSeek(R.id.cornerSeek, R.id.cornerLabel, { getString(R.string.corner_radius, it) },
             toValue = { it }, toProgress = { it }, get = { prefs.cornerRadiusDp }) {
             prefs.cornerRadiusDp = it

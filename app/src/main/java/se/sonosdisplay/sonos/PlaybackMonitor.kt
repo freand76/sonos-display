@@ -45,6 +45,11 @@ class PlaybackMonitor(
     var knownSpeakerIps: List<String> = emptyList()
         private set
 
+    /** IP address of the selected room's group coordinator, once a poll has found it. */
+    @Volatile
+    var coordinatorIp: String? = null
+        private set
+
     private val main = Handler(Looper.getMainLooper())
     private var executor: ScheduledExecutorService? = null
     private var groups: List<ZoneGroup> = emptyList()
@@ -66,6 +71,27 @@ class PlaybackMonitor(
     fun stop() {
         executor?.shutdownNow()
         executor = null
+    }
+
+    /**
+     * Runs [command] against the group coordinator between polls, then polls
+     * at once. [onDone] gets the command's result on the main thread; nothing
+     * happens when the speaker cannot be reached or polling has stopped.
+     */
+    fun <T> control(command: (String) -> T, onDone: (T) -> Unit = {}) {
+        val ex = executor ?: return
+        ex.execute {
+            val ip = coordinatorIp
+            if (ip != null) {
+                try {
+                    val result = command(ip)
+                    main.post { if (executor != null) onDone(result) }
+                } catch (e: IOException) {
+                    Log.i(TAG, "control failed: ${e.message}")
+                }
+            }
+            safeTick()
+        }
     }
 
     /** Runs one poll and logs any exception. */
@@ -119,6 +145,7 @@ class PlaybackMonitor(
             val memberUri = SonosApi.positionInfo(member.ip).trackUri
             if (!memberUri.startsWith(GROUP_MEMBER_URI + coordinator.uuid)) throw StaleGroups()
         }
+        coordinatorIp = coordinator.ip
         val state = SonosApi.transportState(coordinator.ip)
         var track: Track? = null
         if (state != TransportState.STOPPED && state != TransportState.UNKNOWN) {

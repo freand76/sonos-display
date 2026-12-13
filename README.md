@@ -20,12 +20,14 @@ Sonos system.
   artist, album and progress. Radio shows the station logo, the station and
   programme, and the current song when the station sends it. It returns to
   the idle screen a configurable time after playback pauses or stops.
+- **Playback controls:** play/pause, previous, next and volume for the
+  room's group, shown after a tap on the now-playing screen or always.
 - **Groups:** follow a room and the display shows whatever that room plays,
   also when it is grouped with other rooms; joining and leaving groups is
   picked up within a few seconds.
 - **Settings** on the frame itself: room, Wi-Fi, idle cover source and
   interval, how much the covers are darkened, the clock on or off, pause
-  grace period, corner rounding, orientation (landscape
+  grace period, playback controls, corner rounding, orientation (landscape
   or portrait, optionally upside down), brightness and off hours.
 - **Off hours:** at night the idle screen goes black with the backlight
   at its minimum. Music that plays is still shown, and a tap shows the

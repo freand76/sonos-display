@@ -48,6 +48,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("show_clock", true)
         set(v) = sp.edit().putBoolean("show_clock", v).apply()
 
+    /** When the playback controls show: [CONTROLS_OFF], [CONTROLS_TAP] or [CONTROLS_ALWAYS]. */
+    var playControls: Int
+        get() = sp.getInt("play_controls", CONTROLS_TAP)
+        set(v) = sp.edit().putInt("play_controls", v).apply()
+
     /** Seconds the now-playing screen stays after playback pauses or stops. */
     var pauseGraceSec: Int
         get() = sp.getInt("pause_grace_sec", 30)
@@ -116,5 +121,14 @@ class Prefs(context: Context) {
     companion object {
         /** Default [coverFolder]. */
         const val DEFAULT_COVER_FOLDER = "/sdcard/SonosDisplay/covers"
+
+        /** [playControls]: never shown. */
+        const val CONTROLS_OFF = 0
+
+        /** [playControls]: shown for a while after a tap on the now-playing screen. */
+        const val CONTROLS_TAP = 1
+
+        /** [playControls]: always shown. */
+        const val CONTROLS_ALWAYS = 2
     }
 }

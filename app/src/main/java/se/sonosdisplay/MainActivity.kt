@@ -16,6 +16,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -23,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import se.sonosdisplay.sonos.PlaybackMonitor
+import se.sonosdisplay.sonos.SonosApi
 import se.sonosdisplay.sonos.TransportState
 import se.sonosdisplay.sonos.Track
 import java.io.IOException
@@ -60,6 +62,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     private lateinit var progress: ProgressBar
     private lateinit var mask: ScreenMaskView
     private lateinit var offHoursCover: View
+    private lateinit var controls: View
+    private lateinit var playPause: ImageButton
+    private lateinit var previousButton: View
+    private lateinit var nextButton: View
 
     private var mode = Mode.IDLE
     private var lastPlayingAt = 0L
@@ -72,6 +78,22 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     private var offHoursDark = false
     /** Until this [SystemClock.elapsedRealtime], a tap has lifted the off-hours black screen. */
     private var peekUntil = 0L
+
+    /** True while the room plays, as last reported; selects the play/pause icon. */
+    private var playingNow = false
+    /** The selected room's name, as last reported. */
+    private var roomName: String? = null
+    /** Volume shown next to the room name, or null. */
+    private var shownVolume: Int? = null
+
+    /** Hides the volume next to the room name. */
+    private val hideVolume = Runnable {
+        shownVolume = null
+        setText(roomView, roomName)
+    }
+
+    /** Hides the playback controls a while after the last tap. */
+    private val hideControls = Runnable { showControls(false) }
 
     /** The root size the layout was last scaled for, width in the high 32 bits. */
     private var scaledSize = 0L
@@ -123,6 +145,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         }
 
         playingBackdrop.colorFilter = shade(BACKDROP_SHADE)
+        bindControls()
         findViewById<View>(R.id.settingsButton).setOnClickListener { openSettings() }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -137,6 +160,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         requestedOrientation = prefs.screenOrientation
         mask.reload()
         applyIdleLook()
+        showControls(prefs.playControls == Prefs.CONTROLS_ALWAYS, animate = false)
         monitor.start()
         handler.post(idleTick)
         handler.post(offHoursTick)
@@ -209,21 +233,113 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         val now = SystemClock.elapsedRealtime()
         val playing = update.state == TransportState.PLAYING ||
             (update.state == TransportState.TRANSITIONING && mode == Mode.PLAYING)
+        roomName = update.roomName
+        setPlayingNow(update.state == TransportState.PLAYING || update.state == TransportState.TRANSITIONING)
         if (playing && track != null) {
             lastPlayingAt = now
-            showTrack(track, update.roomName)
+            showTrack(track)
             setMode(Mode.PLAYING)
         } else if (mode == Mode.PLAYING && now - lastPlayingAt > prefs.pauseGraceSec * 1000L) {
             setMode(Mode.IDLE)
         }
     }
 
+    /** Wires the playback controls and the tap that shows them. */
+    private fun bindControls() {
+        controls = findViewById(R.id.controls)
+        playPause = findViewById(R.id.playPause)
+        previousButton = findViewById(R.id.previous)
+        nextButton = findViewById(R.id.next)
+        playingLayer.setOnClickListener {
+            if (prefs.playControls == Prefs.CONTROLS_TAP) showControls(controls.visibility != View.VISIBLE)
+        }
+        playPause.setOnClickListener {
+            val pause = playingNow
+            setPlayingNow(!pause)
+            onControl {
+                if (!pause) {
+                    SonosApi.play(it)
+                } else {
+                    try {
+                        SonosApi.pause(it)
+                    } catch (e: IOException) {
+                        SonosApi.stop(it)
+                    }
+                }
+            }
+        }
+        previousButton.setOnClickListener { onControl(SonosApi::previous) }
+        nextButton.setOnClickListener { onControl(SonosApi::next) }
+        findViewById<View>(R.id.volumeDown).setOnClickListener { changeVolume(-VOLUME_STEP) }
+        findViewById<View>(R.id.volumeUp).setOnClickListener { changeVolume(VOLUME_STEP) }
+    }
+
+    /** Sends [command] to the speakers and keeps the controls shown a while longer. */
+    private fun onControl(command: (String) -> Unit) {
+        lastPlayingAt = SystemClock.elapsedRealtime()
+        monitor.control(command)
+        showControls(true)
+    }
+
+    /** Changes the group volume by [delta] and shows the new volume next to the room name. */
+    private fun changeVolume(delta: Int) {
+        showControls(true)
+        monitor.control({ SonosApi.changeGroupVolume(it, delta) }) { volume ->
+            shownVolume = volume
+            setText(roomView, roomLabel())
+            handler.removeCallbacks(hideVolume)
+            handler.postDelayed(hideVolume, VOLUME_SHOWN_MS)
+        }
+    }
+
+    /** The room name, with the volume while it is shown. */
+    private fun roomLabel(): String? {
+        val volume = shownVolume ?: return roomName
+        return getString(R.string.room_volume, roomName.orEmpty(), volume)
+    }
+
+    /** Sets the play/pause icon for [playing]. */
+    private fun setPlayingNow(playing: Boolean) {
+        if (playing == playingNow) return
+        playingNow = playing
+        playPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+    }
+
+    /**
+     * Shows or hides the playback controls as [Prefs.playControls] allows. In
+     * tap mode they hide again after [CONTROLS_SHOWN_MS].
+     */
+    private fun showControls(show: Boolean, animate: Boolean = true) {
+        handler.removeCallbacks(hideControls)
+        val setting = prefs.playControls
+        if (setting == Prefs.CONTROLS_OFF) {
+            controls.visibility = View.GONE
+            return
+        }
+        val visible = show || setting == Prefs.CONTROLS_ALWAYS
+        if (visible && setting == Prefs.CONTROLS_TAP) handler.postDelayed(hideControls, CONTROLS_SHOWN_MS)
+        controls.animate().cancel()
+        if (visible) {
+            if (controls.visibility != View.VISIBLE) controls.alpha = 0f
+            controls.visibility = View.VISIBLE
+            controls.animate().alpha(1f).setDuration(if (animate) CONTROLS_FADE_MS else 0)
+        } else if (animate && controls.visibility == View.VISIBLE) {
+            controls.animate().alpha(0f).setDuration(CONTROLS_FADE_MS)
+                .withEndAction { controls.visibility = View.INVISIBLE }
+        } else {
+            controls.visibility = View.INVISIBLE
+        }
+    }
+
     /** Shows the track details and loads its cover art when it changed. */
-    private fun showTrack(track: Track, roomName: String?) {
+    private fun showTrack(track: Track) {
         setText(titleView, track.title)
         setText(artistView, track.artist)
         setText(albumView, track.album)
-        setText(roomView, roomName)
+        setText(roomView, roomLabel())
+        val skip = if (track.isStream) View.GONE else View.VISIBLE
+        previousButton.visibility = skip
+        nextButton.visibility = skip
         if (track.durationSec > 0) {
             progress.visibility = View.VISIBLE
             progress.progress = (track.positionSec * 1000L / track.durationSec).toInt().coerceIn(0, 1000)
@@ -270,6 +386,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         show.animate().alpha(1f).setDuration(FADE_MS)
         hide.animate().alpha(0f).setDuration(FADE_MS).withEndAction { hide.visibility = View.GONE }
         if (next == Mode.IDLE) {
+            showControls(false, animate = false)
             shownArtUrl = NOT_SHOWN
             loadIdleCover()
         }
@@ -378,6 +495,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         const val OFF_HOURS_CHECK_MS = 30_000L // off-hours check interval
         const val PEEK_MS = 30_000L // how long a tap lifts the off-hours black screen
         const val NOT_SHOWN = "\u0000not-shown" // shownArtUrl before any art is shown
+        const val CONTROLS_SHOWN_MS = 8_000L // how long a tap shows the playback controls
+        const val CONTROLS_FADE_MS = 250L // playback controls fade duration
+        const val VOLUME_STEP = 2 // volume change per tap on a volume button
+        const val VOLUME_SHOWN_MS = 3_000L // how long the volume shows next to the room name
         const val BACKDROP_SHADE = 70 // 0-255 brightness multiplier for the now-playing backdrop
 
         /** A filter that darkens an image to [level]/255 of its brightness. */

@@ -123,6 +123,41 @@ object SonosApi {
         )
     }
 
+    /** Starts or resumes playback on the group coordinator at [ip]. */
+    fun play(ip: String) {
+        soap(ip, AV_TRANSPORT, "AVTransport", "Play", "$INSTANCE<Speed>1</Speed>")
+    }
+
+    /** Pauses playback on the group coordinator at [ip]. */
+    fun pause(ip: String) {
+        soap(ip, AV_TRANSPORT, "AVTransport", "Pause", INSTANCE)
+    }
+
+    /** Stops playback on the group coordinator at [ip]. */
+    fun stop(ip: String) {
+        soap(ip, AV_TRANSPORT, "AVTransport", "Stop", INSTANCE)
+    }
+
+    /** Skips to the next track on the group coordinator at [ip]. */
+    fun next(ip: String) {
+        soap(ip, AV_TRANSPORT, "AVTransport", "Next", INSTANCE)
+    }
+
+    /** Goes back to the previous track on the group coordinator at [ip]. */
+    fun previous(ip: String) {
+        soap(ip, AV_TRANSPORT, "AVTransport", "Previous", INSTANCE)
+    }
+
+    /** Changes the volume of the group led by the coordinator at [ip] by [delta]; returns the new volume. */
+    fun changeGroupVolume(ip: String, delta: Int): Int {
+        val resp = soap(
+            ip, "/MediaRenderer/GroupRenderingControl/Control", "GroupRenderingControl",
+            "SetRelativeGroupVolume", "$INSTANCE<Adjustment>$delta</Adjustment>",
+        )
+        return XmlText.fields(resp, setOf("NewVolume"))["NewVolume"]?.toIntOrNull()
+            ?: throw IOException("SetRelativeGroupVolume: no NewVolume")
+    }
+
     /** The source playing on the speaker at [ip]: for radio, the station name and logo. */
     fun mediaInfo(ip: String): MediaInfo {
         val resp = soap(ip, AV_TRANSPORT, "AVTransport", "GetMediaInfo", INSTANCE)
