@@ -237,7 +237,10 @@ object SonosApi {
     /** The marker between programme and song in "now playing" text. */
     private val NOW_PLAYING = Regex("""\b(nu spelas|now playing|nu:|now:)""", RegexOption.IGNORE_CASE)
 
-    /** Every music library album that has cover art and can be queued. */
+    /**
+     * Every music library album that has cover art and can be queued, once:
+     * the index can list an album several times under the same id.
+     */
     fun libraryAlbums(ip: String): List<LibraryAlbum> {
         val result = ArrayList<LibraryAlbum>()
         var start = 0
@@ -251,7 +254,7 @@ object SonosApi {
             val returned = f["NumberReturned"]?.toIntOrNull() ?: 0
             val total = f["TotalMatches"]?.toIntOrNull() ?: 0
             start += returned
-            if (returned == 0 || start >= total) return result
+            if (returned == 0 || start >= total) return result.distinctBy { it.id }
         }
     }
 

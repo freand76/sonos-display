@@ -46,6 +46,8 @@
     <string name="cd_previous">Previous track</string>
     <string name="cd_next">Next track</string>
     <string name="cd_play_pause">Play or pause</string>
+    <string name="cd_back_to_idle">Back to the clock</string>
+    <string name="albums_count">%1$d albums</string>
     <string name="play_controls">Playback controls</string>
     <string name="controls_off">Off</string>
     <string name="controls_tap">On tap</string>

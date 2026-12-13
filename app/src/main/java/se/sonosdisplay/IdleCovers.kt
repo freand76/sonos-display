@@ -47,6 +47,13 @@ class IdleCovers(
     /** A random library album's cover, also when the cover folder is used; null if none could be loaded. */
     fun nextAlbum(maxW: Int, maxH: Int): IdleCover? = nextFromLibrary(maxW, maxH)
 
+    /** The library's albums with art and the speaker serving their art; null when none could be read. */
+    fun libraryAlbums(): Pair<String, List<LibraryAlbum>>? {
+        ensureLibrary()
+        val ip = libraryIp ?: return null
+        return library.takeIf { it.isNotEmpty() }?.let { ip to it }
+    }
+
     /** A random image from the cover folder, trying up to five files. */
     private fun nextFromFolder(maxW: Int, maxH: Int): Bitmap? {
         val files = folderImages()

@@ -14,7 +14,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.GestureDetector
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -75,6 +77,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private lateinit var playPause: ImageButton
     private lateinit var previousButton: View
     private lateinit var nextButton: View
+    private lateinit var backToIdle: View
+    private lateinit var albumGrid: AlbumGrid
+    /** True while the playback controls are shown. */
+    private var controlsShown = false
 
     private var mode = Mode.IDLE
     private var lastPlayingAt = 0L
@@ -113,6 +119,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         setText(roomView, roomName)
     }
 
+    /** Closes the album grid when nobody uses it. */
+    private val closeGrid = Runnable { albumGrid.hide() }
+
     /** Hides the playback controls a while after the last tap. */
     private val hideControls = Runnable { showControls(false) }
 
@@ -128,7 +137,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Changes the idle cover every [Prefs.idleIntervalMin] minutes. */
     private val idleTick = object : Runnable {
         override fun run() {
-            val idleShown = mode == Mode.IDLE && !offHoursDark && playPrompt.visibility != View.VISIBLE
+            val idleShown = mode == Mode.IDLE && !offHoursDark && playPrompt.visibility != View.VISIBLE &&
+                !albumGrid.isShown
             if (idleShown || !hasIdleCover) loadIdleCover()
             handler.postDelayed(this, prefs.idleIntervalMin * 60_000L)
         }
@@ -175,6 +185,12 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         playingBackdrop.colorFilter = shade(BACKDROP_SHADE)
         bindControls()
         bindPlayPrompt()
+        albumGrid = AlbumGrid(
+            findViewById(R.id.albumGrid),
+            ::pickAlbum,
+            { closeAlbumGrid() },
+            listOf(findViewById(R.id.settingsButton)),
+        )
         findViewById<View>(R.id.settingsButton).setOnClickListener { openSettings() }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -235,7 +251,17 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Back does nothing on the home screen.
+        // Back only closes the album grid on the home screen.
+        closeAlbumGrid()
+    }
+
+    /** Keeps the album grid open while it is used. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (albumGrid.isShown) {
+            handler.removeCallbacks(closeGrid)
+            handler.postDelayed(closeGrid, GRID_SHOWN_MS)
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     /** Loads a new idle cover once storage access was granted or denied. */
@@ -362,6 +388,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         playPause = findViewById(R.id.playPause)
         previousButton = findViewById(R.id.previous)
         nextButton = findViewById(R.id.next)
+        backToIdle = findViewById(R.id.backToIdle)
+        backToIdle.setOnClickListener { setMode(Mode.IDLE) }
         playingLayer.setOnClickListener {
             if (prefs.playControls == Prefs.CONTROLS_TAP) showControls(controls.visibility != View.VISIBLE)
         }
@@ -390,6 +418,27 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private fun bindPlayPrompt() {
         playPrompt = findViewById(R.id.playPrompt)
         idleLayer.setOnClickListener { showPlayPrompt(true) }
+        val swipe = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onSingleTapUp(e: MotionEvent) = idleLayer.performClick()
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                val start = e1 ?: return false
+                val dx = e2.x - start.x
+                val dy = e2.y - start.y
+                return when {
+                    Math.abs(dx) > idleLayer.width * SWIPE_MIN_FRACTION && Math.abs(dx) > 2 * Math.abs(dy) -> {
+                        nextIdleCover()
+                        true
+                    }
+                    -dy > idleLayer.height * SWIPE_UP_MIN_FRACTION && -dy > 2 * Math.abs(dx) -> {
+                        openAlbumGrid()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        })
+        idleLayer.setOnTouchListener { _, event -> swipe.onTouchEvent(event) }
         playPrompt.setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptCancel).setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptContinue).setOnClickListener {
@@ -527,6 +576,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         if (playing == playingNow) return
         playingNow = playing
         playPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        showBackToIdle()
     }
 
     /**
@@ -538,9 +588,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val setting = prefs.playControls
         if (setting == Prefs.CONTROLS_OFF) {
             controls.visibility = View.GONE
+            controlsShown = false
+            showBackToIdle(animate)
             return
         }
         val visible = show || setting == Prefs.CONTROLS_ALWAYS
+        controlsShown = visible
+        showBackToIdle(animate)
         if (visible && setting == Prefs.CONTROLS_TAP) handler.postDelayed(hideControls, CONTROLS_SHOWN_MS)
         controls.animate().cancel()
         if (visible) {
@@ -552,6 +606,22 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 .withEndAction { controls.visibility = View.INVISIBLE }
         } else {
             controls.visibility = View.INVISIBLE
+        }
+    }
+
+    /** Shows the way back to the idle screen while the controls are shown and the room is paused. */
+    private fun showBackToIdle(animate: Boolean = true) {
+        val visible = controlsShown && !playingNow && mode == Mode.PLAYING
+        backToIdle.animate().cancel()
+        if (visible) {
+            if (backToIdle.visibility != View.VISIBLE) backToIdle.alpha = 0f
+            backToIdle.visibility = View.VISIBLE
+            backToIdle.animate().alpha(1f).setDuration(if (animate) CONTROLS_FADE_MS else 0)
+        } else if (animate && backToIdle.visibility == View.VISIBLE) {
+            backToIdle.animate().alpha(0f).setDuration(CONTROLS_FADE_MS)
+                .withEndAction { backToIdle.visibility = View.GONE }
+        } else {
+            backToIdle.visibility = View.GONE
         }
     }
 
@@ -610,6 +680,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         show.animate().alpha(1f).setDuration(FADE_MS)
         hide.animate().alpha(0f).setDuration(FADE_MS).withEndAction { hide.visibility = View.GONE }
         showPlayPrompt(false)
+        closeAlbumGrid()
         if (next == Mode.IDLE) {
             showControls(false, animate = false)
             shownArtUrl = NOT_SHOWN
@@ -639,6 +710,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         offHoursCover.animate().cancel()
         if (dark) {
             showPlayPrompt(false)
+            closeAlbumGrid()
             offHoursCover.alpha = 0f
             offHoursCover.visibility = View.VISIBLE
             offHoursCover.animate().alpha(1f).setDuration(FADE_MS * 2)
@@ -668,7 +740,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.w(TAG, "idle cover failed", e)
                 null
             }
+            // Lets the album grid fetch its covers ahead.
+            val library = if (idleCovers.librarySize > 0) idleCovers.libraryAlbums() else null
             runOnUiThread {
+                library?.let { albumGrid.setAlbums(it.first, it.second) }
                 idleLoading = false
                 if (cover != null) {
                     shownAlbum = cover.album
@@ -677,6 +752,63 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 } else if (!hasIdleCover) {
                     handler.postDelayed({ loadIdleCover() }, IDLE_RETRY_MS)
                 }
+            }
+        }
+    }
+
+    /** Shows a new idle cover now and starts the change interval over. */
+    private fun nextIdleCover() {
+        restartIdleInterval()
+        loadIdleCover()
+    }
+
+    /** Starts the idle cover change interval over. */
+    private fun restartIdleInterval() {
+        handler.removeCallbacks(idleTick)
+        handler.postDelayed(idleTick, prefs.idleIntervalMin * 60_000L)
+    }
+
+    /** Opens the grid of all library albums. */
+    private fun openAlbumGrid() {
+        showPlayPrompt(false)
+        albumGrid.show()
+        handler.removeCallbacks(closeGrid)
+        handler.postDelayed(closeGrid, GRID_SHOWN_MS)
+        idleWorker.execute {
+            val found = try {
+                idleCovers.libraryAlbums()
+            } catch (e: Exception) {
+                Log.w(TAG, "library failed", e)
+                null
+            }
+            if (found != null) runOnUiThread { albumGrid.setAlbums(found.first, found.second) }
+        }
+    }
+
+    private fun closeAlbumGrid() {
+        handler.removeCallbacks(closeGrid)
+        albumGrid.hide()
+    }
+
+    /** Shows [album] as the idle cover and offers to play it. */
+    private fun pickAlbum(album: LibraryAlbum, ip: String) {
+        val metrics = resources.displayMetrics
+        idleWorker.execute {
+            val bitmap = try {
+                Bitmaps.download("http://$ip:${SonosApi.PORT}${album.artPath}", metrics.widthPixels, metrics.heightPixels)
+            } catch (e: IOException) {
+                Log.i(TAG, "album cover failed: ${e.message}")
+                null
+            }
+            runOnUiThread {
+                if (mode != Mode.IDLE || !albumGrid.isShown) return@runOnUiThread
+                closeAlbumGrid()
+                if (bitmap == null) return@runOnUiThread
+                shownAlbum = album
+                shownCover = bitmap
+                crossfadeIdle(bitmap)
+                restartIdleInterval()
+                showPlayPrompt(true)
             }
         }
     }
@@ -731,6 +863,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         const val CONTROLS_SHOWN_MS = 8_000L // how long a tap shows the playback controls
         const val PROMPT_SHOWN_MS = 15_000L // how long the play prompt waits for an answer
         const val CONTROLS_FADE_MS = 250L // playback controls fade duration
+        const val SWIPE_MIN_FRACTION = 0.4f // share of the screen width a swipe must cross
+        const val SWIPE_UP_MIN_FRACTION = 0.25f // share of the screen height a swipe up must cross
+        const val GRID_SHOWN_MS = 120_000L // the album grid closes after this without a touch
         const val VOLUME_STEP = 2 // volume change per tap on a volume button
         const val VOLUME_SHOWN_MS = 3_000L // how long the volume shows next to the room name
         const val PREVIEW_PX = 640 // width of the screen preview for the web settings

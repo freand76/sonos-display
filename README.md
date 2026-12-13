@@ -16,14 +16,17 @@ Sonos system.
   fill the screen and darkened, with a glowing 24-hour nixie-style clock
   on top. Tap the screen to play the album of the cover shown in the
   selected room (it replaces the room's queue), to resume what the room
-  played before, or to pick another album. Optionally the covers come
-  from a folder of images instead (for example an SD card).
+  played before, or to pick another album. Swipe sideways for a new
+  cover, or up for a scrollable grid of all albums to choose from.
+  Optionally the covers come from a folder of images instead (for
+  example an SD card).
 - **Now playing:** while the selected room plays, its cover art, title,
   artist, album and progress. Radio shows the station logo, the station and
   programme, and the current song when the station sends it. It returns to
   the idle screen a configurable time after playback pauses or stops.
 - **Playback controls:** play/pause, previous, next and volume for the
   room's group, shown after a tap on the now-playing screen or always.
+  While paused, a back arrow returns to the idle screen at once.
 - **Groups:** follow a room and the display shows whatever that room plays,
   also when it is grouped with other rooms; joining and leaving groups is
   picked up within a few seconds.
@@ -225,6 +228,7 @@ images can also be uploaded and deleted from a browser.
 | `sonos/PlaybackMonitor.kt` | Polls the selected room's group coordinator every 2 s; re-resolves groups and IP addresses when they change |
 | `IdleCovers.kt` | Random idle covers from the library or a folder; albums without art are skipped |
 | `MainActivity.kt` | The home screen: idle and now-playing modes |
+| `AlbumGrid.kt`, `AlbumThumbs.kt` | The grid of all albums, and its covers cached in memory and on disk |
 | `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings |
 | `NixieClockView.kt`, `ScreenMaskView.kt` | The clock, and the corner/edge mask |
 | `Scaler.kt` | Scales the layouts to the screen size |

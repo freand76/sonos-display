@@ -189,6 +189,22 @@
         </LinearLayout>
     </FrameLayout>
 
+    <include layout="@layout/album_grid" />
+
+    <!-- While paused with the controls shown: back to the idle screen. -->
+    <ImageButton
+        android:id="@+id/backToIdle"
+        android:layout_width="80dp"
+        android:layout_height="80dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="20dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_back_to_idle"
+        android:padding="20dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_back"
+        android:visibility="gone" />
+
     <include layout="@layout/play_prompt" />
 
     <ImageButton
