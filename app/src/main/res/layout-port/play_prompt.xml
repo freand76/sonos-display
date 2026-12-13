@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offers to play the album of the idle cover, to resume what the room played
+     before, or to show another album; a tap outside the card cancels. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/playPrompt"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#80000000"
+    android:clickable="true"
+    android:focusable="false"
+    android:visibility="gone">
+
+    <FrameLayout
+        android:id="@+id/promptCard"
+        android:layout_width="720dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_prompt"
+        android:clickable="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="48dp"
+            android:paddingTop="44dp"
+            android:paddingEnd="48dp"
+            android:paddingBottom="44dp">
+
+            <include
+                layout="@layout/play_prompt_cover"
+                android:layout_width="400dp"
+                android:layout_height="400dp"
+                android:layout_gravity="center_horizontal" />
+
+            <include
+                layout="@layout/play_prompt_info"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/promptCancel"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="16dp"
+            android:background="@drawable/bg_prompt_close"
+            android:contentDescription="@string/cancel"
+            android:padding="17dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close" />
+    </FrameLayout>
+</FrameLayout>

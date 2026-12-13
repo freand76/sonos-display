@@ -51,8 +51,11 @@
     <string name="controls_tap">On tap</string>
     <string name="controls_always">Always</string>
     <string name="room_volume">%1$s · volume %2$d</string>
-    <string name="play_album_question">Play this album?</string>
-    <string name="play_in_room">In %1$s</string>
+    <string name="play_album_question">Play this album</string>
+    <string name="play_in_room">In %1$s · replaces the queue</string>
+    <string name="or_continue">Or continue</string>
+    <string name="continue_at">%1$s · at %2$s</string>
+    <string name="another_album">Another album</string>
     <string name="play">Play</string>
     <string name="cancel">Cancel</string>
     <string name="section_web">Web settings</string>

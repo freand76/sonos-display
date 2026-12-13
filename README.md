@@ -15,7 +15,8 @@ Sonos system.
 - **Idle:** a random album cover from your Sonos music library, zoomed to
   fill the screen and darkened, with a glowing 24-hour nixie-style clock
   on top. Tap the screen to play the album of the cover shown in the
-  selected room; it replaces the room's queue. Optionally the covers come
+  selected room (it replaces the room's queue), to resume what the room
+  played before, or to pick another album. Optionally the covers come
   from a folder of images instead (for example an SD card).
 - **Now playing:** while the selected room plays, its cover art, title,
   artist, album and progress. Radio shows the station logo, the station and

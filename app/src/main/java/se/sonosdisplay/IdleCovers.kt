@@ -44,6 +44,9 @@ class IdleCovers(
         (if (prefs.useCoverFolder) nextFromFolder(maxW, maxH)?.let { IdleCover(it, null) } else null)
             ?: nextFromLibrary(maxW, maxH)
 
+    /** A random library album's cover, also when the cover folder is used; null if none could be loaded. */
+    fun nextAlbum(maxW: Int, maxH: Int): IdleCover? = nextFromLibrary(maxW, maxH)
+
     /** A random image from the cover folder, trying up to five files. */
     private fun nextFromFolder(maxW: Int, maxH: Int): Bitmap? {
         val files = folderImages()

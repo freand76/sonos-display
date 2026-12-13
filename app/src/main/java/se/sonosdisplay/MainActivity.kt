@@ -86,6 +86,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private var shownCover: Bitmap? = null
     /** The album the play prompt asks about. */
     private var promptAlbum: LibraryAlbum? = null
+    /** Counts play prompts opened, so a late answer for an earlier one is dropped. */
+    private var promptSerial = 0
 
     /** Closes the play prompt when nobody answers it. */
     private val hidePrompt = Runnable { showPlayPrompt(false) }
@@ -390,6 +392,11 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleLayer.setOnClickListener { showPlayPrompt(true) }
         playPrompt.setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptCancel).setOnClickListener { showPlayPrompt(false) }
+        findViewById<View>(R.id.promptContinue).setOnClickListener {
+            showPlayPrompt(false)
+            monitor.control(SonosApi::play)
+        }
+        findViewById<View>(R.id.promptAnother).setOnClickListener { anotherAlbum() }
         findViewById<View>(R.id.promptPlay).setOnClickListener {
             val album = promptAlbum
             showPlayPrompt(false)
@@ -412,19 +419,82 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val album = shownAlbum
         val room = prefs.roomName
         if (show && album != null && room != null && mode == Mode.IDLE) {
-            promptAlbum = album
-            findViewById<TextView>(R.id.promptAlbum).text = album.title
-            setText(findViewById(R.id.promptArtist), album.artist)
+            showPromptAlbum(album, shownCover)
             findViewById<TextView>(R.id.promptRoom).text = getString(R.string.play_in_room, room)
-            findViewById<ImageView>(R.id.promptCover).setImageBitmap(shownCover)
+            findViewById<View>(R.id.promptAnother).isEnabled = true
+            showResumable(null)
+            val serial = ++promptSerial
+            val artPx = resources.displayMetrics.widthPixels / 8
+            monitor.control({ ip ->
+                SonosApi.resumable(ip)?.let { it to it.artUrl?.let { url -> Bitmaps.download(url, artPx, artPx) } }
+            }) { found ->
+                if (serial == promptSerial && playPrompt.visibility == View.VISIBLE) showResumable(found)
+            }
             playPrompt.alpha = 0f
             playPrompt.visibility = View.VISIBLE
             playPrompt.animate().alpha(1f).setDuration(CONTROLS_FADE_MS)
             handler.postDelayed(hidePrompt, PROMPT_SHOWN_MS)
         } else if (playPrompt.visibility == View.VISIBLE) {
             promptAlbum = null
+            promptSerial++
             playPrompt.animate().alpha(0f).setDuration(CONTROLS_FADE_MS)
                 .withEndAction { playPrompt.visibility = View.GONE }
+        }
+    }
+
+    /** Puts [album] and its [cover] in the play prompt. */
+    private fun showPromptAlbum(album: LibraryAlbum, cover: Bitmap?) {
+        promptAlbum = album
+        findViewById<TextView>(R.id.promptAlbum).text = album.title
+        setText(findViewById(R.id.promptArtist), album.artist)
+        findViewById<ImageView>(R.id.promptCover).setImageBitmap(cover)
+    }
+
+    /** Shows what the room would resume, with its art; hides the choice when there is nothing. */
+    private fun showResumable(found: Pair<Track, Bitmap?>?) {
+        val group = findViewById<View>(R.id.promptContinueGroup)
+        if (found == null) {
+            group.visibility = View.GONE
+            return
+        }
+        val (track, art) = found
+        findViewById<TextView>(R.id.promptContinueTitle).text = track.title
+        val by = (if (track.isStream) track.album else track.artist).orEmpty()
+        setText(
+            findViewById(R.id.promptContinueSub),
+            if (track.isStream || track.positionSec <= 0) by
+            else getString(R.string.continue_at, by, clockTime(track.positionSec)).removePrefix(" · "),
+        )
+        val artView = findViewById<ImageView>(R.id.promptContinueArt)
+        artView.setImageBitmap(art)
+        artView.visibility = if (art != null) View.VISIBLE else View.GONE
+        group.visibility = View.VISIBLE
+    }
+
+    /** Shows a random library album in the prompt and behind it, and gives the prompt its full time again. */
+    private fun anotherAlbum() {
+        val button = findViewById<View>(R.id.promptAnother)
+        button.isEnabled = false
+        handler.removeCallbacks(hidePrompt)
+        handler.postDelayed(hidePrompt, PROMPT_SHOWN_MS)
+        val serial = promptSerial
+        val metrics = resources.displayMetrics
+        idleWorker.execute {
+            val cover = try {
+                idleCovers.nextAlbum(metrics.widthPixels, metrics.heightPixels)
+            } catch (e: Exception) {
+                Log.w(TAG, "another album failed", e)
+                null
+            }
+            runOnUiThread {
+                if (serial != promptSerial) return@runOnUiThread
+                button.isEnabled = true
+                val album = cover?.album ?: return@runOnUiThread
+                shownAlbum = album
+                shownCover = cover.bitmap
+                crossfadeIdle(cover.bitmap)
+                showPromptAlbum(album, cover.bitmap)
+            }
         }
     }
 
@@ -631,6 +701,11 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         view.text = text
         view.visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
     }
+
+    /** [sec] as m:ss, or h:mm:ss from an hour. */
+    private fun clockTime(sec: Int): String =
+        if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
+        else "%d:%02d".format(sec / 60, sec % 60)
 
     /** Sticky immersive full screen: no status or navigation bar. */
     @Suppress("DEPRECATION")

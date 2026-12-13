@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Asks whether the album of the idle cover should play; a tap outside the card cancels. -->
+<!-- Offers to play the album of the idle cover, to resume what the room played
+     before, or to show another album; a tap outside the card cancels. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/playPrompt"
     android:layout_width="match_parent"
@@ -9,91 +10,43 @@
     android:focusable="false"
     android:visibility="gone">
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/promptCard"
-        android:layout_width="640dp"
+        android:layout_width="980dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:background="@drawable/bg_prompt"
-        android:clickable="true"
-        android:orientation="vertical"
-        android:padding="40dp"
-        android:paddingBottom="44dp">
+        android:clickable="true">
 
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:letterSpacing="0.12"
-            android:text="@string/play_album_question"
-            android:textAllCaps="true"
-            android:textColor="@color/nixie_orange"
-            android:textSize="16sp" />
+            android:orientation="horizontal"
+            android:paddingStart="48dp"
+            android:paddingTop="44dp"
+            android:paddingEnd="48dp"
+            android:paddingBottom="44dp">
 
-        <TextView
-            android:id="@+id/promptAlbum"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="2"
-            android:textColor="@color/text_primary"
-            android:textSize="36sp" />
+            <include layout="@layout/play_prompt_cover" />
 
-        <TextView
-            android:id="@+id/promptArtist"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/text_secondary"
-            android:textSize="26sp" />
+            <include
+                layout="@layout/play_prompt_info"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="44dp"
+                android:layout_weight="1" />
+        </LinearLayout>
 
-        <TextView
-            android:id="@+id/promptRoom"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:textColor="@color/text_dim"
-            android:textSize="18sp" />
-
-        <!-- The cover, with the play button on it and the cancel button in its corner. -->
-        <FrameLayout
-            android:layout_width="400dp"
-            android:layout_height="400dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="28dp">
-
-            <ImageView
-                android:id="@+id/promptCover"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter" />
-
-            <ImageButton
-                android:id="@+id/promptPlay"
-                android:layout_width="160dp"
-                android:layout_height="160dp"
-                android:layout_gravity="center"
-                android:background="@drawable/bg_prompt_button"
-                android:contentDescription="@string/play"
-                android:padding="36dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_play" />
-
-            <ImageButton
-                android:id="@+id/promptCancel"
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                android:layout_gravity="top|end"
-                android:layout_margin="12dp"
-                android:background="@drawable/bg_prompt_button"
-                android:contentDescription="@string/cancel"
-                android:padding="18dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_close" />
-        </FrameLayout>
-    </LinearLayout>
+        <ImageButton
+            android:id="@+id/promptCancel"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="16dp"
+            android:background="@drawable/bg_prompt_close"
+            android:contentDescription="@string/cancel"
+            android:padding="17dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close" />
+    </FrameLayout>
 </FrameLayout>

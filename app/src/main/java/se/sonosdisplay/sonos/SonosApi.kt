@@ -139,6 +139,23 @@ object SonosApi {
         )
     }
 
+    /**
+     * What Play would resume on the group coordinator at [ip]: the current
+     * queue track, or the stream with its station name and logo. Null when
+     * there is nothing to play.
+     */
+    fun resumable(ip: String): Track? {
+        val track = positionInfo(ip)
+        if (track.trackUri.isEmpty()) return null
+        val resumed = if (track.isStream) {
+            val station = mediaInfo(ip)
+            track.copy(title = track.title ?: station.title, artUrl = station.artUrl)
+        } else {
+            track
+        }
+        return resumed.takeUnless { it.title.isNullOrBlank() }
+    }
+
     /** Starts or resumes playback on the group coordinator at [ip]. */
     fun play(ip: String) {
         soap(ip, AV_TRANSPORT, "AVTransport", "Play", "$INSTANCE<Speed>1</Speed>")
