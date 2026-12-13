@@ -104,6 +104,6 @@ class IdleCovers(
         private const val TAG = "IdleCovers"
         private const val LIBRARY_MAX_AGE_MS = 6 * 60 * 60 * 1000L // re-read the library after this
         /** File extensions of cover folder images. */
-        private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+        val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
     }
 }

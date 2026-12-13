@@ -2,11 +2,9 @@ package se.sonosdisplay
 
 import android.Manifest
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -23,9 +21,9 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import se.sonosdisplay.sonos.SonosApi
-import se.sonosdisplay.sonos.SonosDiscovery
+import se.sonosdisplay.sonos.RoomFinder
 import se.sonosdisplay.sonos.TransportState
+import se.sonosdisplay.web.WebServer
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -132,6 +130,12 @@ class SettingsActivity : AppCompatActivity() {
             mask.reload()
         }
         bindOffHours()
+        val web = findViewById<CheckBox>(R.id.webSettings)
+        web.isChecked = prefs.webSettings
+        web.setOnCheckedChangeListener { _, checked ->
+            prefs.webSettings = checked
+            updateWebStatus(WifiStatus.read(this))
+        }
 
         searchRooms()
     }
@@ -237,35 +241,20 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    /** Blocking: discovers speakers and lists the visible rooms with their group and its state. */
-    private fun findRooms(): List<RoomRow> {
-        val ips = LinkedHashSet<String>()
-        prefs.lastSpeakerIp?.let { ips += it }
-        ips += SonosDiscovery.discover(this)
-        val groups = ips.firstNotNullOfOrNull { ip -> runCatching { SonosApi.zoneGroups(ip) }.getOrNull() }
-            ?: return emptyList()
-        val result = ArrayList<RoomRow>()
-        for (group in groups) {
-            val coordinator = group.coordinator ?: continue
-            val state = runCatching { SonosApi.transportState(coordinator.ip) }.getOrDefault(TransportState.UNKNOWN)
-            val stateText = when (state) {
-                TransportState.PLAYING -> getString(R.string.state_playing)
-                TransportState.PAUSED -> getString(R.string.state_paused)
-                TransportState.STOPPED -> getString(R.string.state_stopped)
-                else -> null
-            }
-            val visible = group.members.filterNot { it.invisible }.distinctBy { it.name }
-            for (member in visible) {
-                val others = visible.filter { it.name != member.name }.joinToString { it.name }
-                val label = buildString {
-                    append(member.name)
-                    if (others.isNotEmpty()) append(" ").append(getString(R.string.grouped_with, others))
-                    if (stateText != null) append("  ·  ").append(stateText)
-                }
-                result += RoomRow(member.uuid, member.name, member.ip, label)
-            }
+    /** Blocking: lists the visible rooms, labelled with their group and its state. */
+    private fun findRooms(): List<RoomRow> = RoomFinder.find(this, prefs.lastSpeakerIp).map { room ->
+        val stateText = when (room.state) {
+            TransportState.PLAYING -> getString(R.string.state_playing)
+            TransportState.PAUSED -> getString(R.string.state_paused)
+            TransportState.STOPPED -> getString(R.string.state_stopped)
+            else -> null
         }
-        return result.sortedBy { it.name }
+        val label = buildString {
+            append(room.name)
+            if (room.groupedWith.isNotEmpty()) append(" ").append(getString(R.string.grouped_with, room.groupedWith.joinToString()))
+            if (stateText != null) append("  ·  ").append(stateText)
+        }
+        RoomRow(room.uuid, room.name, room.ip, label)
     }
 
     /** Fills the room list and checks the selected room. */
@@ -294,16 +283,22 @@ class SettingsActivity : AppCompatActivity() {
 
     /** Shows the network name, signal level and IP address. */
     private fun updateWifiStatus() {
-        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val info = wifi.connectionInfo
-        if (info == null || info.networkId == -1) {
-            wifiStatus.setText(R.string.wifi_disconnected)
-            return
+        val wifi = WifiStatus.read(this)
+        wifiStatus.text = if (wifi == null) {
+            getString(R.string.wifi_disconnected)
+        } else {
+            getString(R.string.wifi_connected, wifi.ssid, wifi.level, wifi.ip)
         }
-        val ssid = info.ssid.orEmpty().removeSurrounding("\"")
-        val level = WifiManager.calculateSignalLevel(info.rssi, 5)
-        val ip = info.ipAddress.let { "${it and 0xff}.${it shr 8 and 0xff}.${it shr 16 and 0xff}.${it shr 24 and 0xff}" }
-        wifiStatus.text = getString(R.string.wifi_connected, ssid, level, ip)
+        updateWebStatus(wifi)
+    }
+
+    /** Shows the web settings address, or why there is none. */
+    private fun updateWebStatus(wifi: WifiStatus?) {
+        findViewById<TextView>(R.id.webStatus).text = when {
+            !prefs.webSettings -> getString(R.string.web_off)
+            wifi == null -> getString(R.string.web_no_wifi)
+            else -> getString(R.string.web_on, "http://${wifi.ip}:${WebServer.PORT}")
+        }
     }
 
     /**

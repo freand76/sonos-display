@@ -1,6 +1,7 @@
 package se.sonosdisplay
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
 
@@ -98,6 +99,19 @@ class Prefs(context: Context) {
             else -> minuteOfDay >= start || minuteOfDay < end
         }
     }
+
+    /** True to serve the settings page on the local network. */
+    var webSettings: Boolean
+        get() = sp.getBoolean("web_settings", false)
+        set(v) = sp.edit().putBoolean("web_settings", v).apply()
+
+    /** Calls [listener] on the main thread with the key of every changed setting. */
+    fun addListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        sp.registerOnSharedPreferenceChangeListener(listener)
+
+    /** Stops calling [listener]. */
+    fun removeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        sp.unregisterOnSharedPreferenceChangeListener(listener)
 
     /** True to show the screens in portrait. */
     var portrait: Boolean

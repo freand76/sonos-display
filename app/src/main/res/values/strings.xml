@@ -55,6 +55,11 @@
     <string name="play_in_room">In %1$s</string>
     <string name="play">Play</string>
     <string name="cancel">Cancel</string>
+    <string name="section_web">Web settings</string>
+    <string name="web_settings">Change settings from a browser</string>
+    <string name="web_off">Off. When on, anyone on this network can change the settings and play music.</string>
+    <string name="web_on">Open %1$s in a browser on the same network.</string>
+    <string name="web_no_wifi">Connect to Wi-Fi to use the web settings.</string>
     <string name="pause_grace">Back to idle %1$d s after pause</string>
     <string name="corner_radius">Corner rounding %1$d</string>
     <string name="cd_cover">Album cover</string>

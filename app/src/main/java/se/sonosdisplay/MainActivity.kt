@@ -2,8 +2,10 @@ package se.sonosdisplay
 
 import android.Manifest
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -23,22 +25,27 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import se.sonosdisplay.sonos.LibraryAlbum
 import se.sonosdisplay.sonos.PlaybackMonitor
 import se.sonosdisplay.sonos.SonosApi
 import se.sonosdisplay.sonos.TransportState
 import se.sonosdisplay.sonos.Track
+import se.sonosdisplay.web.WebServer
 import java.io.IOException
 import java.util.Calendar
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * The home screen. Idle: a random shaded cover with a nixie clock. While the
  * selected Sonos room plays: its cover art and track details, on a blurred
- * copy of the cover.
+ * copy of the cover. Settings changes, also from the web settings, apply at
+ * once.
  */
-class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
+class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Host {
 
     /** Which screen is shown. */
     private enum class Mode { IDLE, PLAYING }
@@ -107,6 +114,12 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     /** Hides the playback controls a while after the last tap. */
     private val hideControls = Runnable { showControls(false) }
 
+    /** The latest playback update. */
+    private var lastUpdate: PlaybackMonitor.Update? = null
+
+    /** Applies changed settings to the screen. */
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> onSettingChanged(key) }
+
     /** The root size the layout was last scaled for, width in the high 32 bits. */
     private var scaledSize = 0L
 
@@ -162,11 +175,19 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         bindPlayPrompt()
         findViewById<View>(R.id.settingsButton).setOnClickListener { openSettings() }
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 1)
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                1,
+            )
         }
+
+        prefs.addListener(prefsListener)
+        WebServer.host = this
+        WebServer.sync(this)
     }
 
     override fun onStart() {
@@ -189,6 +210,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
     }
 
     override fun onDestroy() {
+        prefs.removeListener(prefsListener)
+        if (WebServer.host === this) WebServer.host = null
         idleWorker.shutdownNow()
         artWorker.shutdownNow()
         super.onDestroy()
@@ -235,6 +258,78 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         }
     }
 
+    /** Applies a changed setting, whether changed here, in the settings screen or in the web settings. */
+    private fun onSettingChanged(key: String?) {
+        when (key) {
+            "portrait", "upside_down" -> requestedOrientation = prefs.screenOrientation
+            "corner_radius_dp" -> mask.reload()
+            "idle_darken_pct", "show_clock" -> applyIdleLook()
+            "play_controls" -> showControls(false, animate = false)
+            "brightness_pct" -> applyBrightness()
+            "off_hours", "off_start_min", "off_end_min" -> updateOffHours()
+            "idle_interval_min" -> {
+                handler.removeCallbacks(idleTick)
+                handler.postDelayed(idleTick, prefs.idleIntervalMin * 60_000L)
+            }
+            "use_cover_folder", "cover_folder" -> if (mode == Mode.IDLE) loadIdleCover()
+            "web_settings" -> WebServer.sync(this)
+        }
+    }
+
+    /** Draws the window into a bitmap on the main thread and returns it as a JPEG. */
+    override fun screenshot(): ByteArray? {
+        var bitmap: Bitmap? = null
+        val done = CountDownLatch(1)
+        handler.post {
+            try {
+                val root = window.decorView
+                if (root.width > 0 && root.height > 0) {
+                    val scale = minOf(1f, PREVIEW_PX.toFloat() / root.width)
+                    val b = Bitmap.createBitmap(
+                        Math.round(root.width * scale), Math.round(root.height * scale), Bitmap.Config.ARGB_8888,
+                    )
+                    val canvas = Canvas(b)
+                    canvas.scale(scale, scale)
+                    root.draw(canvas)
+                    bitmap = b
+                }
+            } finally {
+                done.countDown()
+            }
+        }
+        if (!done.await(3, TimeUnit.SECONDS)) return null
+        return bitmap?.let { WebServer.jpeg(it, PREVIEW_PX) }
+    }
+
+    /** The screen mode, the playing track or the idle album, and the speaker in use. */
+    override fun status(): JSONObject {
+        val out = JSONObject()
+        val done = CountDownLatch(1)
+        handler.post {
+            try {
+                out.put("mode", if (offHoursDark) "off" else mode.name.lowercase())
+                out.put("room", prefs.roomName ?: JSONObject.NULL)
+                out.put("speaker", monitor.coordinatorIp ?: JSONObject.NULL)
+                val update = lastUpdate
+                if (update != null) {
+                    out.put("state", update.state.name.lowercase())
+                    out.put("reachable", update.reachable)
+                    update.track?.let {
+                        out.put(
+                            "track",
+                            JSONObject().put("title", it.title).put("artist", it.artist).put("album", it.album),
+                        )
+                    }
+                }
+                shownAlbum?.let { out.put("idleAlbum", JSONObject().put("title", it.title).put("artist", it.artist)) }
+            } finally {
+                done.countDown()
+            }
+        }
+        done.await(3, TimeUnit.SECONDS)
+        return out
+    }
+
     /** Opens the settings screen. */
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
@@ -243,6 +338,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
      * paused or stopped for [Prefs.pauseGraceSec] seconds.
      */
     override fun onPlaybackUpdate(update: PlaybackMonitor.Update) {
+        lastUpdate = update
         val track = update.track
         val now = SystemClock.elapsedRealtime()
         val playing = update.state == TransportState.PLAYING ||
@@ -562,6 +658,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener {
         const val CONTROLS_FADE_MS = 250L // playback controls fade duration
         const val VOLUME_STEP = 2 // volume change per tap on a volume button
         const val VOLUME_SHOWN_MS = 3_000L // how long the volume shows next to the room name
+        const val PREVIEW_PX = 640 // width of the screen preview for the web settings
         const val BACKDROP_SHADE = 70 // 0-255 brightness multiplier for the now-playing backdrop
 
         /** A filter that darkens an image to [level]/255 of its brightness. */

@@ -102,6 +102,24 @@
                         android:text="@string/wifi_hint"
                         android:textColor="@color/text_dim"
                         android:textSize="15sp" />
+
+                    <TextView style="@style/SettingsSection" android:text="@string/section_web" />
+
+                    <CheckBox
+                        android:id="@+id/webSettings"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp"
+                        android:text="@string/web_settings"
+                        android:textColor="@color/text_primary"
+                        android:textSize="20sp" />
+
+                    <TextView
+                        android:id="@+id/webStatus"
+                        style="@style/SettingsText"
+                        android:textColor="@color/text_dim"
+                        android:textSize="15sp" />
                 </LinearLayout>
 
                 <!-- Right column: covers and display. -->

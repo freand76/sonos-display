@@ -30,6 +30,9 @@ Sonos system.
   interval, how much the covers are darkened, the clock on or off, pause
   grace period, playback controls, corner rounding, orientation (landscape
   or portrait, optionally upside down), brightness and off hours.
+- **Web settings:** optionally, the same settings in a browser on any
+  phone or computer on the network, with a live preview of the screen and
+  upload of idle cover images. Off by default.
 - **Off hours:** at night the idle screen goes black with the backlight
   at its minimum. Music that plays is still shown, and a tap shows the
   idle screen for 30 seconds.
@@ -191,7 +194,8 @@ make push-covers COVERS=/path/to/images   # copies to /sdcard/SonosDisplay/cover
 ```
 
 The folder path can be changed in settings (e.g. to an SD card). An empty
-or unreadable folder falls back to the library.
+or unreadable folder falls back to the library. With the web settings on,
+images can also be uploaded and deleted from a browser.
 
 ## Using it
 
@@ -203,6 +207,10 @@ or unreadable folder falls back to the library.
   *Kitchen (grouped with Living room) · playing*. Either room of a group
   shows the same music; the display follows the selected room when groups
   change.
+- **Web settings:** turn on **Settings → Web settings**, then open the
+  address shown there, e.g. `http://192.168.1.10:8080`, in a browser on
+  the same network. Changes apply on the frame at once. There is no
+  password: anyone on the network can change the settings and play music.
 - **Screen edges:** rounded corners and a soft fade along all edges hide
   uneven backlight at the panel's edges; the rounding is adjustable.
 
@@ -211,13 +219,15 @@ or unreadable folder falls back to the library.
 | File | Role |
 |---|---|
 | `sonos/SonosDiscovery.kt` | SSDP search for Sonos `ZonePlayer` devices |
-| `sonos/SonosApi.kt` | SOAP calls: zone groups, transport state, track and media info, music library browsing |
+| `sonos/SonosApi.kt` | SOAP calls: zone groups, transport state, track and media info, playback control, volume, music library browsing and playing albums |
+| `sonos/RoomFinder.kt` | Lists the rooms and their groups, for both settings pages |
 | `sonos/PlaybackMonitor.kt` | Polls the selected room's group coordinator every 2 s; re-resolves groups and IP addresses when they change |
 | `IdleCovers.kt` | Random idle covers from the library or a folder; albums without art are skipped |
 | `MainActivity.kt` | The home screen: idle and now-playing modes |
 | `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings |
 | `NixieClockView.kt`, `ScreenMaskView.kt` | The clock, and the corner/edge mask |
 | `Scaler.kt` | Scales the layouts to the screen size |
+| `web/WebServer.kt`, `assets/web/index.html` | The web settings: a small HTTP server (NanoHTTPD) with a JSON API, and the page it serves |
 
 Source files are under `app/src/main/java/se/sonosdisplay/`. The selected
 room is stored by its speaker's UUID, so changing IP addresses are handled.

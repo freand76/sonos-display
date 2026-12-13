@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<!-- Web settings for Sonos Display, served by the app on the frame. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonos Display</title>
+<style>
+  :root {
+    --bg: #121212; --card: #1c1c1c; --line: #2a2a2a;
+    --text: #f2f2f2; --text2: #b3b3b3; --dim: #7a7a7a; --accent: #ff8a2b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 28px; font-weight: 500; margin: 0 0 20px; }
+  h2 {
+    font-size: 14px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--accent); margin: 0 0 12px;
+  }
+  section { background: var(--card); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  label { display: block; color: var(--text2); margin: 14px 0 4px; }
+  label:first-of-type { margin-top: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: center; }
+  .check { display: flex; align-items: center; gap: 10px; color: var(--text); margin: 10px 0; cursor: pointer; }
+  input[type=radio], input[type=checkbox] { accent-color: var(--accent); width: 20px; height: 20px; margin: 0; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=text], select {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit;
+  }
+  select { width: auto; }
+  button {
+    font: inherit; border: 0; border-radius: 8px; padding: 9px 18px; cursor: pointer;
+    background: var(--line); color: var(--text);
+  }
+  button.primary { background: var(--accent); color: #000; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .hint { color: var(--dim); font-size: 14px; margin: 6px 0 0; }
+  .preview { width: 100%; border-radius: 10px; background: #000; display: block; aspect-ratio: 16 / 10; object-fit: contain; }
+  #nowText { margin: 12px 0 0; color: var(--text2); }
+  #nowText b { color: var(--text); font-weight: 500; }
+  .rooms .check small { color: var(--dim); }
+  .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 14px; }
+  .cover { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #000; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cover button {
+    position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0;
+    border-radius: 50%; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.7); font-size: 16px;
+  }
+  .drop {
+    border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center;
+    color: var(--text2); margin-top: 14px;
+  }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+  footer { color: var(--dim); font-size: 14px; text-align: center; }
+  #toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #333;
+    padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sonos Display</h1>
+
+  <section>
+    <h2>On the screen</h2>
+    <img class="preview" id="preview" alt="The frame's screen">
+    <p id="nowText"></p>
+  </section>
+
+  <section>
+    <h2>Sonos room</h2>
+    <div class="rooms" id="rooms"><p class="hint">Searching for Sonos speakers…</p></div>
+    <button id="searchRooms" style="margin-top: 10px">Search again</button>
+  </section>
+
+  <section>
+    <h2>Idle covers</h2>
+    <label class="check"><input type="radio" name="source" value="library"> Sonos music library</label>
+    <label class="check"><input type="radio" name="source" value="folder"> Images in this folder:</label>
+    <input type="text" id="coverFolder" spellcheck="false">
+    <label for="idleIntervalMin">Change cover every <span data-out="idleIntervalMin"></span> min</label>
+    <input type="range" id="idleIntervalMin" min="1" max="30" step="1">
+    <label for="idleDarkenPct">Darken covers <span data-out="idleDarkenPct"></span> %</label>
+    <input type="range" id="idleDarkenPct" min="0" max="90" step="5">
+    <label class="check"><input type="checkbox" id="showClock"> Show the clock</label>
+  </section>
+
+  <section>
+    <h2>Cover folder</h2>
+    <p class="hint" id="coverInfo"></p>
+    <div class="drop" id="drop">
+      Drop images here, or
+      <button id="pick" class="primary">Choose images</button>
+      <input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple hidden>
+      <p class="hint" id="uploadStatus"></p>
+    </div>
+    <div class="covers" id="covers"></div>
+  </section>
+
+  <section>
+    <h2>Display</h2>
+    <div class="row">
+      <label class="check"><input type="radio" name="orientation" value="landscape"> Landscape</label>
+      <label class="check"><input type="radio" name="orientation" value="portrait"> Portrait</label>
+      <label class="check"><input type="checkbox" id="upsideDown"> Upside down</label>
+    </div>
+    <label for="brightnessPct">Brightness <span data-out="brightnessPct"></span></label>
+    <input type="range" id="brightnessPct" min="0" max="100" step="5">
+    <label for="pauseGraceSec">Back to idle <span data-out="pauseGraceSec"></span> s after pause</label>
+    <input type="range" id="pauseGraceSec" min="0" max="120" step="5">
+    <label>Playback controls</label>
+    <div class="row">
+      <label class="check"><input type="radio" name="playControls" value="0"> Off</label>
+      <label class="check"><input type="radio" name="playControls" value="1"> On tap</label>
+      <label class="check"><input type="radio" name="playControls" value="2"> Always</label>
+    </div>
+    <label for="cornerRadiusDp">Corner rounding <span data-out="cornerRadiusDp"></span></label>
+    <input type="range" id="cornerRadiusDp" min="0" max="80" step="1">
+  </section>
+
+  <section>
+    <h2>Off hours</h2>
+    <label class="check"><input type="checkbox" id="offHours"> Black screen during off hours</label>
+    <div class="row">
+      <span>Off from <select id="offStartMin"></select></span>
+      <span>On again at <select id="offEndMin"></select></span>
+    </div>
+    <p class="hint">Music that plays is still shown. Tap the black screen to lift it for 30 seconds.</p>
+  </section>
+
+  <footer id="footer"></footer>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let settings = {};
+
+/** Calls the frame's API and returns the JSON answer; throws with the error message. */
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+/** Shows a short message at the bottom of the page. */
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+/** Saves changed settings on the frame and shows the stored values. */
+async function save(changes) {
+  try {
+    settings = await api("/api/settings", { method: "POST", body: JSON.stringify(changes) });
+    render();
+    toast("Saved");
+  } catch (e) {
+    toast("Not saved: " + e.message);
+  }
+}
+
+/** The label text of a range setting. */
+function rangeText(key, v) {
+  if (key === "brightnessPct") return v == 0 ? ": system setting" : v + " %";
+  return String(v);
+}
+
+/** "HH:MM" for minutes after midnight. */
+const clock = (min) => String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
+
+/** Puts the current settings into the form. */
+function render() {
+  const s = settings;
+  document.querySelector(`input[name=source][value=${s.useCoverFolder ? "folder" : "library"}]`).checked = true;
+  if (document.activeElement !== $("coverFolder")) $("coverFolder").value = s.coverFolder;
+  $("coverFolder").disabled = !s.useCoverFolder;
+  for (const key of ["idleIntervalMin", "idleDarkenPct", "brightnessPct", "pauseGraceSec", "cornerRadiusDp"]) {
+    $(key).value = s[key];
+    document.querySelector(`[data-out=${key}]`).textContent = rangeText(key, s[key]);
+  }
+  for (const key of ["showClock", "upsideDown", "offHours"]) $(key).checked = s[key];
+  document.querySelector(`input[name=orientation][value=${s.portrait ? "portrait" : "landscape"}]`).checked = true;
+  document.querySelector(`input[name=playControls][value="${s.playControls}"]`).checked = true;
+  $("offStartMin").value = s.offStartMin;
+  $("offEndMin").value = s.offEndMin;
+  $("offStartMin").disabled = $("offEndMin").disabled = !s.offHours;
+}
+
+/** Wires every form control to save its setting. */
+function bindForm() {
+  for (const select of [$("offStartMin"), $("offEndMin")]) {
+    for (let m = 0; m < 24 * 60; m += 15) select.add(new Option(clock(m), m));
+    select.addEventListener("change", () => save({ [select.id]: Number(select.value) }));
+  }
+  for (const key of ["idleIntervalMin", "idleDarkenPct", "brightnessPct", "pauseGraceSec", "cornerRadiusDp"]) {
+    const input = $(key);
+    input.addEventListener("input", () => {
+      document.querySelector(`[data-out=${key}]`).textContent = rangeText(key, input.value);
+    });
+    input.addEventListener("change", () => save({ [key]: Number(input.value) }));
+  }
+  for (const key of ["showClock", "upsideDown", "offHours"]) {
+    $(key).addEventListener("change", () => save({ [key]: $(key).checked }));
+  }
+  document.querySelectorAll("input[name=source]").forEach((r) =>
+    r.addEventListener("change", () => save({ useCoverFolder: r.value === "folder" }).then(loadCovers)));
+  document.querySelectorAll("input[name=orientation]").forEach((r) =>
+    r.addEventListener("change", () => save({ portrait: r.value === "portrait" })));
+  document.querySelectorAll("input[name=playControls]").forEach((r) =>
+    r.addEventListener("change", () => save({ playControls: Number(r.value) })));
+  $("coverFolder").addEventListener("change", () => save({ coverFolder: $("coverFolder").value }).then(loadCovers));
+}
+
+/** Searches for rooms and lists them; choosing one follows it. */
+async function loadRooms() {
+  const box = $("rooms");
+  $("searchRooms").disabled = true;
+  box.innerHTML = '<p class="hint">Searching for Sonos speakers…</p>';
+  try {
+    const { rooms, selected } = await api("/api/rooms");
+    box.innerHTML = "";
+    if (!rooms.length) box.innerHTML = '<p class="hint">No Sonos speakers found.</p>';
+    for (const room of rooms) {
+      const label = document.createElement("label");
+      label.className = "check";
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "room";
+      input.checked = room.uuid === selected;
+      input.addEventListener("change", () => save({ roomUuid: room.uuid }));
+      const extra = [];
+      if (room.groupedWith.length) extra.push("grouped with " + room.groupedWith.join(", "));
+      if (["playing", "paused", "stopped"].includes(room.state)) extra.push(room.state);
+      const small = document.createElement("small");
+      small.textContent = extra.length ? " · " + extra.join(" · ") : "";
+      label.append(input, " " + room.name, small);
+      box.append(label);
+    }
+  } catch (e) {
+    box.innerHTML = "";
+    box.append(Object.assign(document.createElement("p"), { className: "hint", textContent: "Search failed: " + e.message }));
+  }
+  $("searchRooms").disabled = false;
+}
+
+/** Lists the cover folder's images with thumbnails and delete buttons. */
+async function loadCovers() {
+  const grid = $("covers");
+  try {
+    const { folder, writable, covers } = await api("/api/covers");
+    const use = settings.useCoverFolder ? "" : " They are shown only when “Images in this folder” is selected above.";
+    $("coverInfo").textContent = covers.length + (covers.length === 1 ? " image in " : " images in ") + folder + "." + use;
+    $("pick").disabled = !writable;
+    if (!writable) $("uploadStatus").textContent = "The app may not write to storage; allow it on the frame.";
+    grid.innerHTML = "";
+    for (const c of covers) {
+      const url = "/api/covers/" + encodeURIComponent(c.name);
+      const div = document.createElement("div");
+      div.className = "cover";
+      div.title = c.name;
+      const img = Object.assign(document.createElement("img"), { src: url + "?thumb=1", alt: c.name, loading: "lazy" });
+      const del = Object.assign(document.createElement("button"), { textContent: "✕", title: "Delete " + c.name });
+      del.addEventListener("click", async () => {
+        if (!confirm("Delete " + c.name + " from the frame?")) return;
+        try {
+          await api(url, { method: "DELETE" });
+          loadCovers();
+        } catch (e) {
+          toast("Not deleted: " + e.message);
+        }
+      });
+      div.append(img, del);
+      grid.append(div);
+    }
+  } catch (e) {
+    $("coverInfo").textContent = "Cannot read the cover folder: " + e.message;
+  }
+}
+
+/** Uploads images one at a time, then refreshes the list. */
+async function upload(files) {
+  const list = [...files].filter((f) => /\.(jpe?g|png|webp)$/i.test(f.name));
+  for (let i = 0; i < list.length; i++) {
+    $("uploadStatus").textContent = `Uploading ${i + 1} of ${list.length}: ${list[i].name}`;
+    const form = new FormData();
+    form.append("file", list[i]);
+    try {
+      await api("/api/covers", { method: "POST", body: form });
+    } catch (e) {
+      toast(list[i].name + ": " + e.message);
+    }
+  }
+  $("uploadStatus").textContent = list.length ? `Uploaded ${list.length} image${list.length === 1 ? "" : "s"}.` : "No JPEG, PNG or WebP images.";
+  loadCovers();
+}
+
+/** Wires the file picker and drag and drop. */
+function bindUpload() {
+  $("pick").addEventListener("click", () => $("files").click());
+  $("files").addEventListener("change", () => upload($("files").files));
+  const drop = $("drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    drop.classList.remove("over");
+    upload(e.dataTransfer.files);
+  });
+}
+
+/** Refreshes the screen preview and the text about what it shows. */
+async function refreshScreen() {
+  if (document.hidden) return;
+  const img = new Image();
+  img.onload = () => { $("preview").src = img.src; };
+  img.src = "/api/screen.jpg?t=" + Date.now();
+  try {
+    const s = await api("/api/status");
+    const now = $("nowText");
+    const b = (text) => "<b>" + escapeHtml(text || "") + "</b>";
+    if (s.mode === "playing" && s.track) {
+      now.innerHTML = "Playing " + b(s.track.title) + (s.track.artist ? " by " + b(s.track.artist) : "") + " in " + b(s.room);
+    } else if (s.mode === "off") {
+      now.textContent = "Off hours: the screen is black.";
+    } else if (s.idleAlbum) {
+      now.innerHTML = "Idle, showing " + b(s.idleAlbum.title) + (s.idleAlbum.artist ? " by " + b(s.idleAlbum.artist) : "") + ".";
+    } else {
+      now.textContent = s.room ? "Idle." : "Idle. Choose a room below.";
+    }
+    const wifi = s.wifi ? ` · Wi-Fi ${s.wifi.ssid}, signal ${s.wifi.level}/4, ${s.wifi.ip}` : "";
+    $("footer").textContent = `Sonos Display ${s.version}${wifi}`;
+  } catch (e) {
+    $("nowText").textContent = "The frame does not answer.";
+  }
+}
+
+/** [text] safe to put into HTML. */
+function escapeHtml(text) {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+async function start() {
+  bindForm();
+  bindUpload();
+  $("searchRooms").addEventListener("click", loadRooms);
+  settings = await api("/api/settings");
+  render();
+  loadCovers();
+  loadRooms();
+  refreshScreen();
+  setInterval(refreshScreen, 5000);
+  document.addEventListener("visibilitychange", refreshScreen);
+}
+start().catch((e) => { document.body.textContent = "Cannot reach the frame: " + e.message; });
+</script>
+</body>
+</html>
