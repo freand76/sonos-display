@@ -446,6 +446,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             monitor.control(SonosApi::play)
         }
         findViewById<View>(R.id.promptAnother).setOnClickListener { anotherAlbum() }
+        findViewById<View>(R.id.promptBrowse).setOnClickListener { openAlbumGrid() }
         findViewById<View>(R.id.promptPlay).setOnClickListener {
             val album = promptAlbum
             showPlayPrompt(false)

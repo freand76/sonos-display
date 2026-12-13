@@ -58,6 +58,7 @@
     <string name="or_continue">Or continue</string>
     <string name="continue_at">%1$s · at %2$s</string>
     <string name="another_album">Another album</string>
+    <string name="browse_albums">Browse</string>
     <string name="play">Play</string>
     <string name="cancel">Cancel</string>
     <string name="section_web">Web settings</string>
