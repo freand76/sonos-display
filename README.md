@@ -9,8 +9,8 @@ Sonos system.
 | Idle | Now playing |
 |---|---|
 | ![Idle screen: an album cover with a glowing clock](docs/screenshots/idle.jpg) | ![Now playing: track details and cover art](docs/screenshots/playing.jpg) |
-
-![Settings screen](docs/screenshots/settings.png)
+| **Tap a cover to play its album** | **Settings** |
+| ![Play prompt: the album cover with a play button](docs/screenshots/play-album.jpg) | ![Settings screen](docs/screenshots/settings.png) |
 
 - **Idle:** a random album cover from your Sonos music library, zoomed to
   fill the screen and darkened, with a glowing 24-hour nixie-style clock
