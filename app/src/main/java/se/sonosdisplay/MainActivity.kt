@@ -255,7 +255,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         albumGrid = AlbumGrid(
             findViewById(R.id.albumGrid),
             ::pickAlbum,
-            { closeAlbumGrid() },
+            { leaveAlbumGrid() },
             listOf(findViewById(R.id.settingsButton)),
         )
         findViewById<View>(R.id.settingsButton).setOnClickListener { openSettings() }
@@ -323,7 +323,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // On the home screen Back closes the album grid, else ends browsing.
-        if (albumGrid.isShown) closeAlbumGrid() else stopBrowsing()
+        if (albumGrid.isShown) leaveAlbumGrid() else stopBrowsing()
     }
 
     /** Keeps the album grid open while it is used. */
@@ -1049,10 +1049,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     /** The view the current drag moves away. */
     private var dragOut: View? = null
+    /** True when the open album grid was dragged in over the now-playing screen. */
+    private var gridFromPlaying = false
 
     /** Starts an up or down drag that brings in the album grid; its albums load meanwhile. */
     private fun startGridDrag(fromPlaying: Boolean) {
         showPlayPrompt(false)
+        gridFromPlaying = fromPlaying
         dragOut = startDragOut(fromPlaying)
         loadGridAlbums()
     }
@@ -1229,6 +1232,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Opens the grid of all library albums. */
     private fun openAlbumGrid() {
         showPlayPrompt(false)
+        gridFromPlaying = false
         albumGrid.show()
         handler.removeCallbacks(closeGrid)
         handler.postDelayed(closeGrid, GRID_SHOWN_MS)
@@ -1250,6 +1254,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 if (found != null) albumGrid.setAlbums(found.first, found.second)
             }
         }
+    }
+
+    /** Closes the album grid by its back button or Back, returning to now playing if that is where it came from. */
+    private fun leaveAlbumGrid() {
+        closeAlbumGrid()
+        if (gridFromPlaying) stopBrowsing()
+        gridFromPlaying = false
     }
 
     private fun closeAlbumGrid() {
