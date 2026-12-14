@@ -30,6 +30,9 @@ Sonos system.
 - **Groups:** follow a room and the display shows whatever that room plays,
   also when it is grouped with other rooms; joining and leaving groups is
   picked up within a few seconds.
+- **Speakers lost:** a warning sign in the top-right corner while the
+  speakers cannot be reached; a spinner shows when a tap or swipe waits
+  on them for more than a moment.
 - **Settings** on the frame itself: room, Wi-Fi, idle cover source and
   interval, how much the covers are darkened, the clock on or off, pause
   grace period, playback controls, corner rounding, orientation (landscape
@@ -280,6 +283,8 @@ Run `make` for the full list.
 
 - **No speakers found:** the frame must be on the same network as the
   speakers, and the network must pass multicast (SSDP) between them.
+- **Warning sign top-right:** the frame has lost the speakers; it keeps
+  searching and the sign goes away once they answer again.
 - **Logs:** `make logcat` shows what the app sees (`PlaybackMonitor`,
   `IdleCovers`).
 - **Frame stuck on the Wi-Fi screen:** tap the floating back button; if it is

@@ -225,6 +225,8 @@
         android:scaleType="fitCenter"
         android:src="@drawable/ic_settings" />
 
+    <include layout="@layout/status_overlay" />
+
     <!-- Off hours: covers the idle screen in black; a tap lifts it for a while. -->
     <View
         android:id="@+id/offHoursCover"

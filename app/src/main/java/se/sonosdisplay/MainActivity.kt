@@ -1,6 +1,8 @@
 package se.sonosdisplay
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -20,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -79,6 +82,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private lateinit var nextButton: View
     private lateinit var backToIdle: View
     private lateinit var albumGrid: AlbumGrid
+    private lateinit var speakerLost: View
+    private lateinit var busy: View
+    /** Slow actions the person waits for; the spinner shows while there are any. */
+    private var busyCount = 0
+    /** Changes when the count is reset, so actions started before then do not count down. */
+    private var busyGeneration = 0
+    /** Called when the idle cover being loaded is shown or failed. */
+    private val idleWaiters = ArrayList<() -> Unit>()
     /** True while the playback controls are shown. */
     private var controlsShown = false
 
@@ -117,6 +128,30 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private val hideVolume = Runnable {
         shownVolume = null
         setText(roomView, roomName)
+    }
+
+    /** Turns the spinner's arc while the spinner shows. */
+    private var busySpin: ObjectAnimator? = null
+
+    /** Shows the spinner once an action has taken a while. */
+    private val showBusy = Runnable {
+        if (busySpin == null) {
+            busySpin = ObjectAnimator.ofFloat(findViewById(R.id.busyArc), View.ROTATION, 0f, 360f).apply {
+                duration = BUSY_TURN_MS
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                start()
+            }
+        }
+        fade(busy, true)
+    }
+
+    /** Hides the spinner. */
+    private fun hideBusy(animate: Boolean = true) {
+        handler.removeCallbacks(showBusy)
+        busySpin?.cancel()
+        busySpin = null
+        if (animate) fade(busy, false) else busy.visibility = View.GONE
     }
 
     /** Closes the album grid when nobody uses it. */
@@ -182,6 +217,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             handler.postDelayed({ updateOffHours() }, PEEK_MS + 100)
         }
 
+        speakerLost = findViewById(R.id.speakerLost)
+        busy = findViewById(R.id.busy)
         playingBackdrop.colorFilter = shade(BACKDROP_SHADE)
         bindControls()
         bindPlayPrompt()
@@ -222,6 +259,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     override fun onStop() {
         monitor.stop()
+        // Actions still queued were dropped with the polling.
+        busyCount = 0
+        busyGeneration++
+        hideBusy(animate = false)
         handler.removeCallbacks(idleTick)
         handler.removeCallbacks(offHoursTick)
         super.onStop()
@@ -367,6 +408,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
      */
     override fun onPlaybackUpdate(update: PlaybackMonitor.Update) {
         lastUpdate = update
+        fade(speakerLost, !update.reachable)
         val track = update.track
         val now = SystemClock.elapsedRealtime()
         val playing = update.state == TransportState.PLAYING ||
@@ -443,7 +485,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         findViewById<View>(R.id.promptCancel).setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptContinue).setOnClickListener {
             showPlayPrompt(false)
-            monitor.control(SonosApi::play)
+            monitor.control(SonosApi::play, busyBegin())
         }
         findViewById<View>(R.id.promptAnother).setOnClickListener { anotherAlbum() }
         findViewById<View>(R.id.promptBrowse).setOnClickListener { openAlbumGrid() }
@@ -454,7 +496,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 monitor.control({ ip ->
                     val uuid = monitor.coordinatorUuid ?: throw IOException("no group coordinator yet")
                     SonosApi.playAlbum(ip, uuid, album)
-                })
+                }, busyBegin())
             }
         }
     }
@@ -529,6 +571,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         handler.postDelayed(hidePrompt, PROMPT_SHOWN_MS)
         val serial = promptSerial
         val metrics = resources.displayMetrics
+        val end = busyBegin()
         idleWorker.execute {
             val cover = try {
                 idleCovers.nextAlbum(metrics.widthPixels, metrics.heightPixels)
@@ -537,6 +580,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 null
             }
             runOnUiThread {
+                end()
                 if (serial != promptSerial) return@runOnUiThread
                 button.isEnabled = true
                 val album = cover?.album ?: return@runOnUiThread
@@ -551,14 +595,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Sends [command] to the speakers and keeps the controls shown a while longer. */
     private fun onControl(command: (String) -> Unit) {
         lastPlayingAt = SystemClock.elapsedRealtime()
-        monitor.control(command)
+        monitor.control(command, busyBegin())
         showControls(true)
     }
 
     /** Changes the group volume by [delta] and shows the new volume next to the room name. */
     private fun changeVolume(delta: Int) {
         showControls(true)
-        monitor.control({ SonosApi.changeGroupVolume(it, delta) }) { volume ->
+        monitor.control({ SonosApi.changeGroupVolume(it, delta) }, busyBegin()) { volume ->
             shownVolume = volume
             setText(roomView, roomLabel())
             handler.removeCallbacks(hideVolume)
@@ -729,8 +773,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
     }
 
-    /** Loads the next idle cover in the background; retries after 10 s while none is shown. */
-    private fun loadIdleCover() {
+    /**
+     * Loads the next idle cover in the background; retries after 10 s while
+     * none is shown. [onEnd] is called once this or the load already running
+     * is done.
+     */
+    private fun loadIdleCover(onEnd: (() -> Unit)? = null) {
+        onEnd?.let { idleWaiters += it }
         if (idleLoading) return
         idleLoading = true
         val metrics = resources.displayMetrics
@@ -751,6 +800,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             runOnUiThread {
                 library?.let { albumGrid.setAlbums(it.first, it.second) }
                 idleLoading = false
+                idleWaiters.forEach { it() }
+                idleWaiters.clear()
                 if (cover != null) {
                     shownAlbum = cover.album
                     shownCover = cover.bitmap
@@ -765,7 +816,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Shows a new idle cover now and starts the change interval over. */
     private fun nextIdleCover() {
         restartIdleInterval()
-        loadIdleCover()
+        loadIdleCover(busyBegin())
     }
 
     /** Starts the idle cover change interval over. */
@@ -780,6 +831,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         albumGrid.show()
         handler.removeCallbacks(closeGrid)
         handler.postDelayed(closeGrid, GRID_SHOWN_MS)
+        val end = busyBegin()
         idleWorker.execute {
             val found = try {
                 idleCovers.libraryAlbums()
@@ -787,7 +839,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.w(TAG, "library failed", e)
                 null
             }
-            if (found != null) runOnUiThread { albumGrid.setAlbums(found.first, found.second) }
+            runOnUiThread {
+                end()
+                if (found != null) albumGrid.setAlbums(found.first, found.second)
+            }
         }
     }
 
@@ -799,6 +854,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Shows [album] as the idle cover and offers to play it. */
     private fun pickAlbum(album: LibraryAlbum, ip: String) {
         val metrics = resources.displayMetrics
+        val end = busyBegin()
         idleWorker.execute {
             val bitmap = try {
                 Bitmaps.download("http://$ip:${SonosApi.PORT}${album.artPath}", metrics.widthPixels, metrics.heightPixels)
@@ -807,6 +863,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 null
             }
             runOnUiThread {
+                end()
                 if (mode != Mode.IDLE || !albumGrid.isShown) return@runOnUiThread
                 closeAlbumGrid()
                 if (bitmap == null) return@runOnUiThread
@@ -832,6 +889,36 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleFront = idleBack
         idleBack = old
         hasIdleCover = true
+    }
+
+    /**
+     * Starts an action the person waits for. The spinner shows when it takes
+     * longer than [BUSY_DELAY_MS]; call the returned function, on the main
+     * thread, when it is done. Calls after the first do nothing.
+     */
+    private fun busyBegin(): () -> Unit {
+        if (busyCount++ == 0) handler.postDelayed(showBusy, BUSY_DELAY_MS)
+        var ended = false
+        val generation = busyGeneration
+        return {
+            if (!ended && generation == busyGeneration) {
+                ended = true
+                if (--busyCount == 0) hideBusy()
+            }
+        }
+    }
+
+    /** Fades [view] in or out, unless it already is. */
+    private fun fade(view: View, show: Boolean) {
+        if (show == (view.visibility == View.VISIBLE && view.alpha > 0f)) return
+        view.animate().cancel()
+        if (show) {
+            if (view.visibility != View.VISIBLE) view.alpha = 0f
+            view.visibility = View.VISIBLE
+            view.animate().alpha(1f).setDuration(CONTROLS_FADE_MS)
+        } else {
+            view.animate().alpha(0f).setDuration(CONTROLS_FADE_MS).withEndAction { view.visibility = View.GONE }
+        }
     }
 
     /** Sets [text] on [view] and hides the view when the text is blank. */
@@ -871,6 +958,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         const val CONTROLS_FADE_MS = 250L // playback controls fade duration
         const val SWIPE_MIN_FRACTION = 0.4f // share of the screen width a swipe must cross
         const val SWIPE_UP_MIN_FRACTION = 0.25f // share of the screen height a swipe up must cross
+        const val BUSY_DELAY_MS = 600L // an action shows the spinner after this
+        const val BUSY_TURN_MS = 900L // one turn of the spinner
         const val GRID_SHOWN_MS = 120_000L // the album grid closes after this without a touch
         const val VOLUME_STEP = 2 // volume change per tap on a volume button
         const val VOLUME_SHOWN_MS = 3_000L // how long the volume shows next to the room name

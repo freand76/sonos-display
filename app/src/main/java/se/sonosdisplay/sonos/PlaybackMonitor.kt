@@ -82,18 +82,22 @@ class PlaybackMonitor(
      * Runs [command] against the group coordinator between polls, then polls
      * at once. [onDone] gets the command's result on the main thread; nothing
      * happens when the speaker cannot be reached or polling has stopped.
+     * [onEnd] is called on the main thread once the command has run, failed
+     * or been skipped.
      */
-    fun <T> control(command: (String) -> T, onDone: (T) -> Unit = {}) {
-        val ex = executor ?: return
+    fun <T> control(command: (String) -> T, onEnd: () -> Unit = {}, onDone: (T) -> Unit = {}) {
+        val ex = executor ?: return onEnd()
         ex.execute {
             val ip = coordinatorIp
-            if (ip != null) {
-                try {
+            try {
+                if (ip != null) {
                     val result = command(ip)
                     main.post { if (executor != null) onDone(result) }
-                } catch (e: Exception) {
-                    Log.i(TAG, "control failed: $e")
                 }
+            } catch (e: Exception) {
+                Log.i(TAG, "control failed: $e")
+            } finally {
+                main.post(onEnd)
             }
             safeTick()
         }
