@@ -19,9 +19,12 @@ import android.util.Log
 import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -111,7 +114,15 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     /** True once an idle cover is shown. */
     private var hasIdleCover = false
+    /** True while the next idle cover is loaded. */
     private var idleLoading = false
+    /**
+     * Idle covers loaded ahead, one for each swipe direction (-1 left, 1
+     * right), so swipes either way show a cover at once.
+     */
+    private val nextCovers = HashMap<Int, IdleCover>()
+    /** Set while a change waits for the cover being loaded: how it should come in. */
+    private var showWhenLoaded: Int? = null
     /** True while the off-hours black screen is shown. */
     private var offHoursDark = false
     /** Until this [SystemClock.elapsedRealtime], a tap has lifted the off-hours black screen. */
@@ -132,6 +143,17 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     /** Turns the spinner's arc while the spinner shows. */
     private var busySpin: ObjectAnimator? = null
+
+    /** Where the finger went down on the idle screen, less the drag threshold once dragging. */
+    private var touchX = 0f
+    private var touchY = 0f
+    /** True while a sideways drag moves the idle cover. */
+    private var dragging = false
+    /** True while an up or down drag brings in the album grid. */
+    private var gridDragging = false
+    /** The key in [nextCovers] of the cover dragged in, or null when none is ready. */
+    private var dragKey: Int? = null
+    private var velocity: VelocityTracker? = null
 
     /** Shows the spinner once an action has taken a while. */
     private val showBusy = Runnable {
@@ -173,7 +195,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private val idleTick = object : Runnable {
         override fun run() {
             val idleShown = mode == Mode.IDLE && !offHoursDark && playPrompt.visibility != View.VISIBLE &&
-                !albumGrid.isShown
+                !albumGrid.isShown && !dragging && !gridDragging
             if (idleShown || !hasIdleCover) loadIdleCover()
             handler.postDelayed(this, prefs.idleIntervalMin * 60_000L)
         }
@@ -340,7 +362,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 handler.removeCallbacks(idleTick)
                 handler.postDelayed(idleTick, prefs.idleIntervalMin * 60_000L)
             }
-            "use_cover_folder", "cover_folder" -> if (mode == Mode.IDLE) loadIdleCover()
+            "use_cover_folder", "cover_folder" -> {
+                nextCovers.clear()
+                if (mode == Mode.IDLE) loadIdleCover()
+            }
             "web_settings" -> WebServer.sync(this)
         }
     }
@@ -463,24 +488,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val swipe = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent) = idleLayer.performClick()
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                val start = e1 ?: return false
-                val dx = e2.x - start.x
-                val dy = e2.y - start.y
-                return when {
-                    Math.abs(dx) > idleLayer.width * SWIPE_MIN_FRACTION && Math.abs(dx) > 2 * Math.abs(dy) -> {
-                        nextIdleCover()
-                        true
-                    }
-                    -dy > idleLayer.height * SWIPE_UP_MIN_FRACTION && -dy > 2 * Math.abs(dx) -> {
-                        openAlbumGrid()
-                        true
-                    }
-                    else -> false
-                }
-            }
         })
-        idleLayer.setOnTouchListener { _, event -> swipe.onTouchEvent(event) }
+        idleLayer.setOnTouchListener { _, event -> onIdleTouch(event, swipe) }
         playPrompt.setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptCancel).setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptContinue).setOnClickListener {
@@ -774,13 +783,29 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     }
 
     /**
-     * Loads the next idle cover in the background; retries after 10 s while
-     * none is shown. [onEnd] is called once this or the load already running
-     * is done.
+     * Shows the next idle cover: the one loaded ahead at once, else as soon as
+     * it is loaded; retries after 10 s while none is shown. [slide] is the
+     * swipe direction (-1 left, 1 right) to slide the cover in, 0 to fade.
+     * [onEnd] is called once the cover is shown or failed.
      */
-    private fun loadIdleCover(onEnd: (() -> Unit)? = null) {
+    private fun loadIdleCover(onEnd: (() -> Unit)? = null, slide: Int = 0) {
         onEnd?.let { idleWaiters += it }
+        // The cover for this direction, else the other one.
+        val ready = nextCovers.remove(slide) ?: nextCovers.keys.firstOrNull()?.let { nextCovers.remove(it) }
+        if (ready != null) {
+            showIdleCover(ready, slide)
+            endIdleWaiters()
+            preloadIdleCover()
+        } else {
+            showWhenLoaded = slide
+            preloadIdleCover()
+        }
+    }
+
+    /** Loads idle covers in the background until one is ready for each swipe direction. */
+    private fun preloadIdleCover() {
         if (idleLoading) return
+        val side = if (showWhenLoaded != null) 0 else SIDES.firstOrNull { it !in nextCovers } ?: return
         idleLoading = true
         val metrics = resources.displayMetrics
         idleWorker.execute {
@@ -800,12 +825,19 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             runOnUiThread {
                 library?.let { albumGrid.setAlbums(it.first, it.second) }
                 idleLoading = false
-                idleWaiters.forEach { it() }
-                idleWaiters.clear()
+                val slide = showWhenLoaded
+                if (slide == null) {
+                    if (cover != null) {
+                        nextCovers[side] = cover
+                        preloadIdleCover()
+                    }
+                    return@runOnUiThread
+                }
+                showWhenLoaded = null
+                endIdleWaiters()
                 if (cover != null) {
-                    shownAlbum = cover.album
-                    shownCover = cover.bitmap
-                    crossfadeIdle(cover.bitmap)
+                    showIdleCover(cover, slide)
+                    preloadIdleCover()
                 } else if (!hasIdleCover) {
                     handler.postDelayed({ loadIdleCover() }, IDLE_RETRY_MS)
                 }
@@ -813,10 +845,217 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
     }
 
-    /** Shows a new idle cover now and starts the change interval over. */
-    private fun nextIdleCover() {
+    /**
+     * A sideways drag on the idle screen moves the cover with the finger and
+     * brings in the cover loaded for that direction; an up or down drag
+     * brings in the album grid. Other touches go to [detector] (tap).
+     */
+    private fun onIdleTouch(e: MotionEvent, detector: GestureDetector): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            touchX = e.rawX
+            touchY = e.rawY
+            dragging = false
+            gridDragging = false
+            velocity?.recycle()
+            velocity = VelocityTracker.obtain()
+        }
+        velocity?.addMovement(e)
+        val dx = e.rawX - touchX
+        val dy = e.rawY - touchY
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        if (!dragging && e.actionMasked == MotionEvent.ACTION_MOVE && Math.abs(dx) > slop &&
+            Math.abs(dx) > 2 * Math.abs(dy)
+        ) {
+            dragging = true
+            touchX += Math.signum(dx) * slop // starts the cover from where it is, without a jump
+            startDrag()
+            cancelGesture(e, detector)
+        } else if (!dragging && !gridDragging && e.actionMasked == MotionEvent.ACTION_MOVE &&
+            Math.abs(dy) > slop && Math.abs(dy) > 2 * Math.abs(dx)
+        ) {
+            gridDragging = true
+            touchY += Math.signum(dy) * slop
+            startGridDrag()
+            cancelGesture(e, detector)
+        }
+        if (gridDragging) {
+            val y = e.rawY - touchY
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> gridDragTo(y)
+                MotionEvent.ACTION_UP -> {
+                    val tracker = velocity
+                    tracker?.computeCurrentVelocity(1000)
+                    endGridDrag(y, tracker?.yVelocity ?: 0f)
+                }
+                MotionEvent.ACTION_CANCEL -> endGridDrag(0f, 0f)
+            }
+            return true
+        }
+        if (!dragging) return detector.onTouchEvent(e)
+        val x = e.rawX - touchX
+        when (e.actionMasked) {
+            MotionEvent.ACTION_MOVE -> dragTo(x)
+            MotionEvent.ACTION_UP -> {
+                val tracker = velocity
+                tracker?.computeCurrentVelocity(1000)
+                endDrag(x, tracker?.xVelocity ?: 0f)
+            }
+            MotionEvent.ACTION_CANCEL -> endDrag(0f, 0f)
+        }
+        return true
+    }
+
+    /** Tells [detector] the gesture it saw so far is over, as a drag took it. */
+    private fun cancelGesture(e: MotionEvent, detector: GestureDetector) {
+        val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+        detector.onTouchEvent(cancel)
+        cancel.recycle()
+    }
+
+    /** Starts an up or down drag that brings in the album grid; its albums load meanwhile. */
+    private fun startGridDrag() {
+        showPlayPrompt(false)
+        idleFront.animate().cancel()
+        idleFront.translationX = 0f
+        idleFront.alpha = 1f
+        loadGridAlbums()
+    }
+
+    /** Moves the cover [y] pixels up or down, with the grid coming in behind it from that edge. */
+    private fun gridDragTo(y: Float) {
+        val height = idleLayer.height.toFloat()
+        idleFront.translationY = y
+        albumGrid.dragTo(if (y < 0) height + y else y - height)
+    }
+
+    /**
+     * Ends a grid drag at [y] with the finger moving at [vy] px/s: a drag past
+     * [SWIPE_UP_MIN_FRACTION] of the height, or a flick, opens the grid;
+     * anything else slides it away again.
+     */
+    private fun endGridDrag(y: Float, vy: Float) {
+        gridDragging = false
+        velocity?.recycle()
+        velocity = null
+        val height = idleLayer.height.toFloat()
+        val side = if (y < 0) -1 else 1
+        val flick = Math.abs(vy) > FLICK_PX_PER_SEC && Math.signum(vy).toInt() == side
+        val open = y != 0f && (Math.abs(y) > height * SWIPE_UP_MIN_FRACTION || flick)
+        val rest = 1f - minOf(1f, Math.abs(y) / height)
+        val duration = maxOf(MIN_SETTLE_MS, (SLIDE_MS * if (open) rest else 1f - rest).toLong())
+        val cover = idleFront
+        albumGrid.settle(open, -side * height, duration)
+        if (open) {
+            cover.animate().translationY(side * height).setDuration(duration)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction { cover.translationY = 0f }
+            handler.removeCallbacks(closeGrid)
+            handler.postDelayed(closeGrid, GRID_SHOWN_MS)
+        } else {
+            cover.animate().translationY(0f).setDuration(duration).setInterpolator(DecelerateInterpolator())
+        }
+    }
+
+    /** Stops cover animations and gets the hidden cover view ready to be dragged in. */
+    private fun startDrag() {
+        idleFront.animate().cancel()
+        idleBack.animate().cancel()
+        idleFront.translationX = 0f
+        idleFront.alpha = 1f
+        idleBack.setImageDrawable(null)
+        idleBack.translationX = 0f
+        idleBack.alpha = 0f
+        idleBack.bringToFront()
+        findViewById<View>(R.id.clock).bringToFront()
+        dragKey = null
+    }
+
+    /** Moves the cover [x] pixels sideways, with the cover for that direction coming in beside it. */
+    private fun dragTo(x: Float) {
+        val width = idleLayer.width.toFloat()
+        val side = if (x < 0) -1 else 1
+        val key = if (side in nextCovers) side else nextCovers.keys.firstOrNull()
+        if (key != dragKey) {
+            dragKey = key
+            idleBack.setImageBitmap(key?.let { nextCovers[it]?.bitmap })
+        }
+        if (key == null) {
+            // Nothing to bring in yet: the cover moves a little to show the drag is felt.
+            idleFront.translationX = x * DRAG_RESISTANCE
+            return
+        }
+        val progress = minOf(1f, Math.abs(x) / width)
+        idleFront.translationX = x
+        idleFront.alpha = 1f - progress
+        idleBack.translationX = x - side * width
+        idleBack.alpha = progress
+    }
+
+    /**
+     * Ends a drag at [x] with the finger moving at [vx] px/s: a drag past
+     * [SWIPE_MIN_FRACTION] of the width, or a flick, shows the new cover;
+     * anything else puts the old one back.
+     */
+    private fun endDrag(x: Float, vx: Float) {
+        dragging = false
+        velocity?.recycle()
+        velocity = null
+        val width = idleLayer.width.toFloat()
+        val side = if (x < 0) -1 else 1
+        val flick = Math.abs(vx) > FLICK_PX_PER_SEC && Math.signum(vx).toInt() == side
+        val change = x != 0f && (Math.abs(x) > width * SWIPE_MIN_FRACTION || flick)
+        val key = dragKey
+        dragKey = null
+        val cover = if (change && key != null) nextCovers.remove(key) else null
+        val front = idleFront
+        val back = idleBack
+        val rest = 1f - minOf(1f, Math.abs(x) / width)
+        val duration = maxOf(MIN_SETTLE_MS, (SLIDE_MS * if (cover != null) rest else 1f - rest).toLong())
+        if (cover == null) {
+            front.animate().translationX(0f).alpha(1f).setDuration(duration).setInterpolator(DecelerateInterpolator())
+            back.animate().translationX(-side * width).alpha(0f).setDuration(duration)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    back.setImageDrawable(null)
+                    back.translationX = 0f
+                }
+            // Nothing was ready: load a cover and slide it in when it comes.
+            if (change) nextIdleCover(side)
+            return
+        }
+        back.animate().translationX(0f).alpha(1f).setDuration(duration).setInterpolator(DecelerateInterpolator())
+        front.animate().translationX(side * width).alpha(0f).setDuration(duration)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                front.setImageDrawable(null)
+                front.translationX = 0f
+                front.alpha = 1f
+            }
+        idleFront = back
+        idleBack = front
+        hasIdleCover = true
+        shownAlbum = cover.album
+        shownCover = cover.bitmap
         restartIdleInterval()
-        loadIdleCover(busyBegin())
+        preloadIdleCover()
+    }
+
+    /** Shows [cover] as the idle cover, sliding in from the side for a swipe in direction [slide]. */
+    private fun showIdleCover(cover: IdleCover, slide: Int) {
+        shownAlbum = cover.album
+        shownCover = cover.bitmap
+        if (slide != 0 && hasIdleCover) slideIdle(cover.bitmap, slide) else crossfadeIdle(cover.bitmap)
+    }
+
+    private fun endIdleWaiters() {
+        idleWaiters.forEach { it() }
+        idleWaiters.clear()
+    }
+
+    /** Shows a new idle cover now, sliding it in in the swipe direction [slide], and starts the change interval over. */
+    private fun nextIdleCover(slide: Int) {
+        restartIdleInterval()
+        loadIdleCover(busyBegin(), slide)
     }
 
     /** Starts the idle cover change interval over. */
@@ -831,6 +1070,11 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         albumGrid.show()
         handler.removeCallbacks(closeGrid)
         handler.postDelayed(closeGrid, GRID_SHOWN_MS)
+        loadGridAlbums()
+    }
+
+    /** Reads the library's albums in the background and puts them in the grid. */
+    private fun loadGridAlbums() {
         val end = busyBegin()
         idleWorker.execute {
             val found = try {
@@ -879,6 +1123,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Fades [bitmap] in over the current idle cover, below the clock. */
     private fun crossfadeIdle(bitmap: Bitmap) {
         idleBack.animate().cancel()
+        idleFront.animate().cancel()
+        idleFront.translationX = 0f
+        idleFront.alpha = 1f
+        idleBack.translationX = 0f
         idleBack.setImageBitmap(bitmap)
         idleBack.alpha = 0f
         idleBack.bringToFront()
@@ -887,6 +1135,31 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleBack.animate().alpha(1f).setDuration(if (hasIdleCover) FADE_MS * 2 else FADE_MS)
             .withEndAction { old.setImageDrawable(null) }
         idleFront = idleBack
+        idleBack = old
+        hasIdleCover = true
+    }
+
+    /** Slides and fades [bitmap] in over the idle cover, pushing it out in the swipe direction [slide]. */
+    private fun slideIdle(bitmap: Bitmap, slide: Int) {
+        val width = idleLayer.width.toFloat()
+        val old = idleFront
+        val new = idleBack
+        old.animate().cancel()
+        new.animate().cancel()
+        new.setImageBitmap(bitmap)
+        new.alpha = 0f
+        new.translationX = -slide * width
+        new.bringToFront()
+        findViewById<View>(R.id.clock).bringToFront()
+        new.animate().translationX(0f).alpha(1f).setDuration(SLIDE_MS).setInterpolator(DecelerateInterpolator())
+        old.animate().translationX(slide * width).alpha(0f).setDuration(SLIDE_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                old.setImageDrawable(null)
+                old.translationX = 0f
+                old.alpha = 1f
+            }
+        idleFront = new
         idleBack = old
         hasIdleCover = true
     }
@@ -956,8 +1229,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         const val CONTROLS_SHOWN_MS = 8_000L // how long a tap shows the playback controls
         const val PROMPT_SHOWN_MS = 15_000L // how long the play prompt waits for an answer
         const val CONTROLS_FADE_MS = 250L // playback controls fade duration
-        const val SWIPE_MIN_FRACTION = 0.4f // share of the screen width a swipe must cross
-        const val SWIPE_UP_MIN_FRACTION = 0.25f // share of the screen height a swipe up must cross
+        const val SWIPE_MIN_FRACTION = 0.25f // share of the screen width a drag must cross to change the cover
+        const val FLICK_PX_PER_SEC = 1000f // a faster sideways flick changes the cover however short
+        const val DRAG_RESISTANCE = 0.25f // how far the cover follows a drag with nothing to bring in
+        const val MIN_SETTLE_MS = 120L // shortest animation after a drag is let go
+        const val SWIPE_UP_MIN_FRACTION = 0.25f // share of the screen height an up or down drag must cross to open the grid
+        const val SLIDE_MS = 320L // how long a swiped-in idle cover takes to slide in
+        val SIDES = listOf(-1, 1) // swipe directions an idle cover is loaded ahead for
         const val BUSY_DELAY_MS = 600L // an action shows the spinner after this
         const val BUSY_TURN_MS = 900L // one turn of the spinner
         const val GRID_SHOWN_MS = 120_000L // the album grid closes after this without a touch

@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -73,10 +74,39 @@ class AlbumGrid(
     fun show() {
         if (isShown) return
         root.animate().cancel()
+        root.translationY = 0f
         root.alpha = 0f
         root.visibility = View.VISIBLE
         root.animate().alpha(1f).setDuration(FADE_MS)
         for (view in covered) view.visibility = View.INVISIBLE
+    }
+
+    /** Shows the grid moved [offset] pixels down (negative: up), following a drag. */
+    fun dragTo(offset: Float) {
+        if (!isShown) {
+            root.animate().cancel()
+            root.alpha = 1f
+            root.visibility = View.VISIBLE
+            for (view in covered) view.visibility = View.INVISIBLE
+        }
+        root.translationY = offset
+    }
+
+    /**
+     * Ends a drag: slides the grid fully in when [open], else out to
+     * [awayOffset] and hides it, over [durationMs].
+     */
+    fun settle(open: Boolean, awayOffset: Float, durationMs: Long) {
+        val slide = root.animate().setDuration(durationMs).setInterpolator(DecelerateInterpolator())
+        if (open) {
+            slide.translationY(0f)
+        } else {
+            slide.translationY(awayOffset).withEndAction {
+                root.visibility = View.GONE
+                root.translationY = 0f
+                for (view in covered) view.visibility = View.VISIBLE
+            }
+        }
     }
 
     fun hide() {

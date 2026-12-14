@@ -16,8 +16,9 @@ Sonos system.
   fill the screen and darkened, with a glowing 24-hour nixie-style clock
   on top. Tap the screen to play the album of the cover shown in the
   selected room (it replaces the room's queue), to resume what the room
-  played before, or to pick another album. Swipe sideways for a new
-  cover, or up for a scrollable grid of all albums to choose from.
+  played before, or to pick another album. Drag sideways for a new
+  cover, or up or down for a scrollable grid of all albums to choose
+  from; the cover follows the finger.
   Optionally the covers come from a folder of images instead (for
   example an SD card).
 - **Now playing:** while the selected room plays, its cover art, title,
