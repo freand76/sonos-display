@@ -517,6 +517,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         findViewById<View>(R.id.promptCancel).setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptContinue).setOnClickListener {
             showPlayPrompt(false)
+            if (playingNow) {
+                stopBrowsing()
+                return@setOnClickListener
+            }
             stopBrowsing(show = false)
             monitor.control(SonosApi::play, busyBegin())
         }
@@ -552,8 +556,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             showResumable(null)
             val serial = ++promptSerial
             val artPx = resources.displayMetrics.widthPixels / 8
-            // While the room plays there is nothing to continue.
-            if (!playingNow) monitor.control({ ip ->
+            // While the room plays it offers the way back to it instead.
+            if (playingNow) showNowPlayingRow() else monitor.control({ ip ->
                 SonosApi.resumable(ip)?.let { it to it.artUrl?.let { url -> Bitmaps.download(url, artPx, artPx) } }
             }) { found ->
                 if (serial == promptSerial && playPrompt.visibility == View.VISIBLE) showResumable(found)
@@ -578,12 +582,30 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         findViewById<ImageView>(R.id.promptCover).setImageBitmap(cover)
     }
 
-    /** Shows what the room would resume, with its art; hides the choice when there is nothing. */
-    private fun showResumable(found: Pair<Track, Bitmap?>?) {
+    /** Fills the prompt's lower row with the playing track and its cover, as the way back to it. */
+    private fun showNowPlayingRow() {
+        val track = lastUpdate?.track ?: return
+        val art = (playingCover.drawable as? BitmapDrawable)?.bitmap
+        showResumable(track to art, playing = true)
+        val by = listOfNotNull(track.artist, track.album).joinToString(" · ")
+        setText(findViewById(R.id.promptContinueSub), by)
+    }
+
+    /**
+     * Shows what the room would resume, or with [playing] what it plays now,
+     * with its art; hides the choice when there is nothing.
+     */
+    private fun showResumable(found: Pair<Track, Bitmap?>?, playing: Boolean = false) {
         val group = findViewById<View>(R.id.promptContinueGroup)
         if (found == null) {
             group.visibility = View.GONE
             return
+        }
+        findViewById<TextView>(R.id.promptContinueLabel)
+            .setText(if (playing) R.string.now_playing_back else R.string.or_continue)
+        findViewById<ImageView>(R.id.promptContinueIcon).apply {
+            setImageResource(if (playing) R.drawable.ic_now_playing else R.drawable.ic_play)
+            contentDescription = getString(if (playing) R.string.cd_now_playing_back else R.string.play)
         }
         val (track, art) = found
         findViewById<TextView>(R.id.promptContinueTitle).text = track.title

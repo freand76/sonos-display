@@ -55,7 +55,8 @@
         android:textColor="@color/text_dim"
         android:textSize="18sp" />
 
-    <!-- What the room played before; hidden when there is nothing to resume. -->
+    <!-- What the room played before, or while it plays the way back to it;
+         hidden when there is nothing to resume. -->
     <LinearLayout
         android:id="@+id/promptContinueGroup"
         android:layout_width="match_parent"
@@ -70,6 +71,7 @@
             android:background="@color/divider" />
 
         <TextView
+            android:id="@+id/promptContinueLabel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
@@ -129,6 +131,7 @@
             </LinearLayout>
 
             <ImageView
+                android:id="@+id/promptContinueIcon"
                 android:layout_width="64dp"
                 android:layout_height="64dp"
                 android:background="@drawable/bg_prompt_button"

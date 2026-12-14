@@ -58,6 +58,8 @@
     <string name="play_album_question">Play this album</string>
     <string name="play_in_room">In %1$s · replaces the queue</string>
     <string name="or_continue">Or continue</string>
+    <string name="now_playing_back">Or keep listening</string>
+    <string name="cd_now_playing_back">Back to now playing</string>
     <string name="continue_at">%1$s · at %2$s</string>
     <string name="another_album">Another album</string>
     <string name="browse_albums">Browse</string>
