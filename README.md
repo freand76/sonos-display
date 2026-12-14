@@ -27,7 +27,11 @@ Sonos system.
   the idle screen a configurable time after playback pauses or stops.
 - **Playback controls:** play/pause, previous, next and volume for the
   room's group, shown after a tap on the now-playing screen or always.
-  While paused, a back arrow returns to the idle screen at once.
+  A back arrow goes to the idle screen: while music plays,
+  covers and the album grid can be browsed there, and the now-playing
+  screen comes back after 30 seconds without a touch or a tap on the
+  playing cover. Dragging sideways or up and down on the now-playing
+  screen starts browsing the same way.
 - **Groups:** follow a room and the display shows whatever that room plays,
   also when it is grouped with other rooms; joining and leaving groups is
   picked up within a few seconds.

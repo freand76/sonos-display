@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -95,6 +96,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private val idleWaiters = ArrayList<() -> Unit>()
     /** True while the playback controls are shown. */
     private var controlsShown = false
+    /** True while the idle screen is browsed while the room plays; it goes back to now playing on its own. */
+    private var browsing = false
+    /** True while the idle screen shows the playing track's cover, during browsing. */
+    private var playingCoverShown = false
 
     private var mode = Mode.IDLE
     private var lastPlayingAt = 0L
@@ -175,6 +180,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         busySpin = null
         if (animate) fade(busy, false) else busy.visibility = View.GONE
     }
+
+    /** Ends browsing after a while without a touch. */
+    private val endBrowse = Runnable { stopBrowsing() }
 
     /** Closes the album grid when nobody uses it. */
     private val closeGrid = Runnable { albumGrid.hide() }
@@ -314,12 +322,16 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Back only closes the album grid on the home screen.
-        closeAlbumGrid()
+        // On the home screen Back closes the album grid, else ends browsing.
+        if (albumGrid.isShown) closeAlbumGrid() else stopBrowsing()
     }
 
     /** Keeps the album grid open while it is used. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (browsing) {
+            handler.removeCallbacks(endBrowse)
+            handler.postDelayed(endBrowse, BROWSE_MS)
+        }
         if (albumGrid.isShown) {
             handler.removeCallbacks(closeGrid)
             handler.postDelayed(closeGrid, GRID_SHOWN_MS)
@@ -443,9 +455,15 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         if (playing && track != null) {
             lastPlayingAt = now
             showTrack(track)
-            setMode(Mode.PLAYING)
-        } else if (mode == Mode.PLAYING && now - lastPlayingAt > prefs.pauseGraceSec * 1000L) {
-            setMode(Mode.IDLE)
+            if (!browsing) setMode(Mode.PLAYING)
+        } else if (now - lastPlayingAt > prefs.pauseGraceSec * 1000L) {
+            // Stopped while browsing: the idle screen simply stays.
+            if (browsing) {
+                browsing = false
+                handler.removeCallbacks(endBrowse)
+                updateOffHours()
+            }
+            if (mode == Mode.PLAYING) setMode(Mode.IDLE)
         }
     }
 
@@ -456,10 +474,15 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         previousButton = findViewById(R.id.previous)
         nextButton = findViewById(R.id.next)
         backToIdle = findViewById(R.id.backToIdle)
-        backToIdle.setOnClickListener { setMode(Mode.IDLE) }
+        backToIdle.setOnClickListener { if (playingNow) startBrowsing() else setMode(Mode.IDLE) }
         playingLayer.setOnClickListener {
             if (prefs.playControls == Prefs.CONTROLS_TAP) showControls(controls.visibility != View.VISIBLE)
         }
+        val playingTouch = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onSingleTapUp(e: MotionEvent) = playingLayer.performClick()
+        })
+        playingLayer.setOnTouchListener { _, event -> onScreenTouch(event, playingTouch, fromPlaying = true) }
         playPause.setOnClickListener {
             val pause = playingNow
             setPlayingNow(!pause)
@@ -484,16 +507,17 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Wires the tap on the idle screen that offers to play the cover's album. */
     private fun bindPlayPrompt() {
         playPrompt = findViewById(R.id.playPrompt)
-        idleLayer.setOnClickListener { showPlayPrompt(true) }
+        idleLayer.setOnClickListener { if (browsing && playingCoverShown) stopBrowsing() else showPlayPrompt(true) }
         val swipe = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent) = idleLayer.performClick()
         })
-        idleLayer.setOnTouchListener { _, event -> onIdleTouch(event, swipe) }
+        idleLayer.setOnTouchListener { _, event -> onScreenTouch(event, swipe, fromPlaying = false) }
         playPrompt.setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptCancel).setOnClickListener { showPlayPrompt(false) }
         findViewById<View>(R.id.promptContinue).setOnClickListener {
             showPlayPrompt(false)
+            stopBrowsing(show = false)
             monitor.control(SonosApi::play, busyBegin())
         }
         findViewById<View>(R.id.promptAnother).setOnClickListener { anotherAlbum() }
@@ -501,6 +525,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         findViewById<View>(R.id.promptPlay).setOnClickListener {
             val album = promptAlbum
             showPlayPrompt(false)
+            // The new album shows on the now-playing screen once it plays.
+            stopBrowsing(show = false)
             if (album != null) {
                 monitor.control({ ip ->
                     val uuid = monitor.coordinatorUuid ?: throw IOException("no group coordinator yet")
@@ -526,7 +552,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             showResumable(null)
             val serial = ++promptSerial
             val artPx = resources.displayMetrics.widthPixels / 8
-            monitor.control({ ip ->
+            // While the room plays there is nothing to continue.
+            if (!playingNow) monitor.control({ ip ->
                 SonosApi.resumable(ip)?.let { it to it.artUrl?.let { url -> Bitmaps.download(url, artPx, artPx) } }
             }) { found ->
                 if (serial == promptSerial && playPrompt.visibility == View.VISIBLE) showResumable(found)
@@ -663,20 +690,62 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
     }
 
-    /** Shows the way back to the idle screen while the controls are shown and the room is paused. */
+    /**
+     * Shows the way to the idle screen on the now-playing screen: dimmed,
+     * and at full strength while the controls are shown.
+     */
     private fun showBackToIdle(animate: Boolean = true) {
-        val visible = controlsShown && !playingNow && mode == Mode.PLAYING
         backToIdle.animate().cancel()
-        if (visible) {
+        if (mode == Mode.PLAYING) {
             if (backToIdle.visibility != View.VISIBLE) backToIdle.alpha = 0f
             backToIdle.visibility = View.VISIBLE
-            backToIdle.animate().alpha(1f).setDuration(if (animate) CONTROLS_FADE_MS else 0)
+            backToIdle.animate().alpha(if (controlsShown) 1f else BACK_DIM_ALPHA)
+                .setDuration(if (animate) CONTROLS_FADE_MS else 0)
         } else if (animate && backToIdle.visibility == View.VISIBLE) {
             backToIdle.animate().alpha(0f).setDuration(CONTROLS_FADE_MS)
                 .withEndAction { backToIdle.visibility = View.GONE }
         } else {
             backToIdle.visibility = View.GONE
         }
+    }
+
+    /**
+     * Goes to the idle screen while the room plays, starting from the playing
+     * cover. Covers and the album grid can be browsed there; after
+     * [BROWSE_MS] without a touch the now-playing screen comes back.
+     */
+    private fun startBrowsing() {
+        val art = (playingCover.drawable as? BitmapDrawable)?.bitmap
+        val url = lastUpdate?.track?.takeUnless { it.isStream }?.artUrl
+        browsing = true
+        handler.removeCallbacks(endBrowse)
+        handler.postDelayed(endBrowse, BROWSE_MS)
+        setMode(Mode.IDLE, loadCover = art == null || url == null)
+        if (art == null || url == null) return
+        // The cover shown now at once, then sharper at screen size.
+        shownAlbum = null
+        shownCover = null
+        crossfadeIdle(art, fast = true)
+        playingCoverShown = true
+        restartIdleInterval()
+        val metrics = resources.displayMetrics
+        artWorker.execute {
+            val full = try {
+                Bitmaps.download(url, metrics.widthPixels, metrics.heightPixels)
+            } catch (e: Throwable) {
+                Log.i(TAG, "playing cover failed: $e")
+                null
+            }
+            runOnUiThread { if (full != null && browsing && playingCoverShown) idleFront.setImageBitmap(full) }
+        }
+    }
+
+    /** Ends browsing; the now-playing screen comes back when [show] and the room still plays. */
+    private fun stopBrowsing(show: Boolean = true) {
+        handler.removeCallbacks(endBrowse)
+        if (!browsing) return
+        browsing = false
+        if (show && playingNow) setMode(Mode.PLAYING) else updateOffHours()
     }
 
     /** Shows the track details and loads its cover art when it changed. */
@@ -723,9 +792,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     }
 
     /** Crossfades between the idle and the now-playing screen. */
-    private fun setMode(next: Mode) {
+    private fun setMode(next: Mode, loadCover: Boolean = true) {
         if (next == mode) return
         mode = next
+        if (next == Mode.PLAYING) {
+            browsing = false
+            handler.removeCallbacks(endBrowse)
+        }
         val (show, hide) = if (next == Mode.PLAYING) playingLayer to idleLayer else idleLayer to playingLayer
         show.animate().cancel()
         hide.animate().cancel()
@@ -738,7 +811,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         if (next == Mode.IDLE) {
             showControls(false, animate = false)
             shownArtUrl = NOT_SHOWN
-            loadIdleCover()
+            if (loadCover) loadIdleCover()
+        } else {
+            showBackToIdle()
         }
         updateOffHours()
     }
@@ -758,7 +833,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private fun updateOffHours() {
         val now = Calendar.getInstance()
         val minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-        val dark = mode == Mode.IDLE && prefs.isOffHours(minute) && SystemClock.elapsedRealtime() >= peekUntil
+        val dark = mode == Mode.IDLE && !browsing && prefs.isOffHours(minute) &&
+            SystemClock.elapsedRealtime() >= peekUntil
         if (dark == offHoursDark) return
         offHoursDark = dark
         offHoursCover.animate().cancel()
@@ -846,11 +922,12 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     }
 
     /**
-     * A sideways drag on the idle screen moves the cover with the finger and
-     * brings in the cover loaded for that direction; an up or down drag
-     * brings in the album grid. Other touches go to [detector] (tap).
+     * A sideways drag moves the screen with the finger and brings in the
+     * idle cover loaded for that direction; an up or down drag brings in the
+     * album grid. On the now-playing screen ([fromPlaying]) either drag
+     * starts browsing. Other touches go to [detector] (tap).
      */
-    private fun onIdleTouch(e: MotionEvent, detector: GestureDetector): Boolean {
+    private fun onScreenTouch(e: MotionEvent, detector: GestureDetector, fromPlaying: Boolean): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             touchX = e.rawX
             touchY = e.rawY
@@ -863,44 +940,28 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val dx = e.rawX - touchX
         val dy = e.rawY - touchY
         val slop = ViewConfiguration.get(this).scaledTouchSlop
-        if (!dragging && e.actionMasked == MotionEvent.ACTION_MOVE && Math.abs(dx) > slop &&
-            Math.abs(dx) > 2 * Math.abs(dy)
-        ) {
+        val moving = !dragging && !gridDragging && e.actionMasked == MotionEvent.ACTION_MOVE
+        if (moving && Math.abs(dx) > slop && Math.abs(dx) > 2 * Math.abs(dy)) {
             dragging = true
-            touchX += Math.signum(dx) * slop // starts the cover from where it is, without a jump
-            startDrag()
+            touchX += Math.signum(dx) * slop // starts the screen from where it is, without a jump
+            startDrag(fromPlaying)
             cancelGesture(e, detector)
-        } else if (!dragging && !gridDragging && e.actionMasked == MotionEvent.ACTION_MOVE &&
-            Math.abs(dy) > slop && Math.abs(dy) > 2 * Math.abs(dx)
-        ) {
+        } else if (moving && Math.abs(dy) > slop && Math.abs(dy) > 2 * Math.abs(dx)) {
             gridDragging = true
             touchY += Math.signum(dy) * slop
-            startGridDrag()
+            startGridDrag(fromPlaying)
             cancelGesture(e, detector)
         }
-        if (gridDragging) {
-            val y = e.rawY - touchY
-            when (e.actionMasked) {
-                MotionEvent.ACTION_MOVE -> gridDragTo(y)
-                MotionEvent.ACTION_UP -> {
-                    val tracker = velocity
-                    tracker?.computeCurrentVelocity(1000)
-                    endGridDrag(y, tracker?.yVelocity ?: 0f)
-                }
-                MotionEvent.ACTION_CANCEL -> endGridDrag(0f, 0f)
-            }
-            return true
-        }
-        if (!dragging) return detector.onTouchEvent(e)
-        val x = e.rawX - touchX
+        if (!dragging && !gridDragging) return detector.onTouchEvent(e)
+        val offset = if (dragging) e.rawX - touchX else e.rawY - touchY
         when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> dragTo(x)
+            MotionEvent.ACTION_MOVE -> if (dragging) dragTo(offset) else gridDragTo(offset)
             MotionEvent.ACTION_UP -> {
                 val tracker = velocity
                 tracker?.computeCurrentVelocity(1000)
-                endDrag(x, tracker?.xVelocity ?: 0f)
+                if (dragging) endDrag(offset, tracker?.xVelocity ?: 0f) else endGridDrag(offset, tracker?.yVelocity ?: 0f)
             }
-            MotionEvent.ACTION_CANCEL -> endDrag(0f, 0f)
+            MotionEvent.ACTION_CANCEL -> if (dragging) endDrag(0f, 0f) else endGridDrag(0f, 0f)
         }
         return true
     }
@@ -912,19 +973,72 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         cancel.recycle()
     }
 
+    /**
+     * The view a drag moves away: the idle cover, or the now-playing screen
+     * with the idle screen shown beneath it. A drag from the now-playing
+     * screen starts browsing; [endDragOut] ends it again if the drag is let go.
+     */
+    private fun startDragOut(fromPlaying: Boolean): View {
+        if (!fromPlaying) {
+            idleFront.animate().cancel()
+            idleFront.translationX = 0f
+            idleFront.translationY = 0f
+            idleFront.alpha = 1f
+            return idleFront
+        }
+        browsing = true
+        handler.removeCallbacks(endBrowse)
+        handler.postDelayed(endBrowse, BROWSE_MS)
+        backToIdle.animate().cancel()
+        backToIdle.visibility = View.GONE
+        idleLayer.animate().cancel()
+        idleLayer.alpha = 1f
+        idleLayer.visibility = View.VISIBLE
+        playingLayer.animate().cancel()
+        return playingLayer
+    }
+
+    /**
+     * Ends a drag that moved [out] away: when [away], the idle screen is kept
+     * (switching to it from the now-playing screen); else [out] is back and a
+     * drag from the now-playing screen stops browsing.
+     */
+    private fun endDragOut(out: View, away: Boolean) {
+        if (out !== playingLayer) return
+        if (away) {
+            // The now-playing screen has left: switch to idle without a fade.
+            mode = Mode.IDLE
+            playingLayer.visibility = View.GONE
+            playingLayer.translationX = 0f
+            playingLayer.translationY = 0f
+            playingLayer.alpha = 1f
+            showControls(false, animate = false)
+            shownArtUrl = NOT_SHOWN
+            updateOffHours()
+        } else {
+            browsing = false
+            handler.removeCallbacks(endBrowse)
+            idleFront.alpha = 1f
+            // The music may have stopped during the drag, making idle the screen to show.
+            if (mode == Mode.PLAYING) idleLayer.visibility = View.GONE
+            showBackToIdle()
+        }
+    }
+
+    /** The view the current drag moves away. */
+    private var dragOut: View? = null
+
     /** Starts an up or down drag that brings in the album grid; its albums load meanwhile. */
-    private fun startGridDrag() {
+    private fun startGridDrag(fromPlaying: Boolean) {
         showPlayPrompt(false)
-        idleFront.animate().cancel()
-        idleFront.translationX = 0f
-        idleFront.alpha = 1f
+        dragOut = startDragOut(fromPlaying)
         loadGridAlbums()
     }
 
-    /** Moves the cover [y] pixels up or down, with the grid coming in behind it from that edge. */
+    /** Moves the screen [y] pixels up or down, with the grid coming in behind it from that edge. */
     private fun gridDragTo(y: Float) {
         val height = idleLayer.height.toFloat()
-        idleFront.translationY = y
+        dragOut?.translationY = y
         albumGrid.dragTo(if (y < 0) height + y else y - height)
     }
 
@@ -937,41 +1051,48 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         gridDragging = false
         velocity?.recycle()
         velocity = null
+        val out = dragOut ?: return
+        dragOut = null
         val height = idleLayer.height.toFloat()
         val side = if (y < 0) -1 else 1
         val flick = Math.abs(vy) > FLICK_PX_PER_SEC && Math.signum(vy).toInt() == side
         val open = y != 0f && (Math.abs(y) > height * SWIPE_UP_MIN_FRACTION || flick)
         val rest = 1f - minOf(1f, Math.abs(y) / height)
         val duration = maxOf(MIN_SETTLE_MS, (SLIDE_MS * if (open) rest else 1f - rest).toLong())
-        val cover = idleFront
         albumGrid.settle(open, -side * height, duration)
         if (open) {
-            cover.animate().translationY(side * height).setDuration(duration)
+            out.animate().translationY(side * height).setDuration(duration)
                 .setInterpolator(DecelerateInterpolator())
-                .withEndAction { cover.translationY = 0f }
+                .withEndAction {
+                    out.translationY = 0f
+                    endDragOut(out, away = true)
+                }
             handler.removeCallbacks(closeGrid)
             handler.postDelayed(closeGrid, GRID_SHOWN_MS)
         } else {
-            cover.animate().translationY(0f).setDuration(duration).setInterpolator(DecelerateInterpolator())
+            out.animate().translationY(0f).setDuration(duration).setInterpolator(DecelerateInterpolator())
+                .withEndAction { endDragOut(out, away = false) }
         }
     }
 
-    /** Stops cover animations and gets the hidden cover view ready to be dragged in. */
-    private fun startDrag() {
-        idleFront.animate().cancel()
+    /** Gets the hidden cover view ready to be dragged in beside the screen moved away. */
+    private fun startDrag(fromPlaying: Boolean) {
         idleBack.animate().cancel()
-        idleFront.translationX = 0f
-        idleFront.alpha = 1f
+        dragOut = startDragOut(fromPlaying)
+        // From the now-playing screen only the cover coming in shows.
+        if (fromPlaying) idleFront.alpha = 0f
         idleBack.setImageDrawable(null)
         idleBack.translationX = 0f
+        idleBack.translationY = 0f
         idleBack.alpha = 0f
         idleBack.bringToFront()
         findViewById<View>(R.id.clock).bringToFront()
         dragKey = null
     }
 
-    /** Moves the cover [x] pixels sideways, with the cover for that direction coming in beside it. */
+    /** Moves the screen [x] pixels sideways, with the cover for that direction coming in beside it. */
     private fun dragTo(x: Float) {
+        val out = dragOut ?: return
         val width = idleLayer.width.toFloat()
         val side = if (x < 0) -1 else 1
         val key = if (side in nextCovers) side else nextCovers.keys.firstOrNull()
@@ -980,13 +1101,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             idleBack.setImageBitmap(key?.let { nextCovers[it]?.bitmap })
         }
         if (key == null) {
-            // Nothing to bring in yet: the cover moves a little to show the drag is felt.
-            idleFront.translationX = x * DRAG_RESISTANCE
+            // Nothing to bring in yet: the screen moves a little to show the drag is felt.
+            out.translationX = x * DRAG_RESISTANCE
             return
         }
         val progress = minOf(1f, Math.abs(x) / width)
-        idleFront.translationX = x
-        idleFront.alpha = 1f - progress
+        out.translationX = x
+        out.alpha = 1f - progress
         idleBack.translationX = x - side * width
         idleBack.alpha = progress
     }
@@ -994,12 +1115,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /**
      * Ends a drag at [x] with the finger moving at [vx] px/s: a drag past
      * [SWIPE_MIN_FRACTION] of the width, or a flick, shows the new cover;
-     * anything else puts the old one back.
+     * anything else puts the screen back.
      */
     private fun endDrag(x: Float, vx: Float) {
         dragging = false
         velocity?.recycle()
         velocity = null
+        val out = dragOut ?: return
+        dragOut = null
         val width = idleLayer.width.toFloat()
         val side = if (x < 0) -1 else 1
         val flick = Math.abs(vx) > FLICK_PX_PER_SEC && Math.signum(vx).toInt() == side
@@ -1007,33 +1130,50 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val key = dragKey
         dragKey = null
         val cover = if (change && key != null) nextCovers.remove(key) else null
-        val front = idleFront
         val back = idleBack
         val rest = 1f - minOf(1f, Math.abs(x) / width)
         val duration = maxOf(MIN_SETTLE_MS, (SLIDE_MS * if (cover != null) rest else 1f - rest).toLong())
         if (cover == null) {
-            front.animate().translationX(0f).alpha(1f).setDuration(duration).setInterpolator(DecelerateInterpolator())
+            out.animate().translationX(0f).alpha(1f).setDuration(duration).setInterpolator(DecelerateInterpolator())
+                .withEndAction { if (!change) endDragOut(out, away = false) }
             back.animate().translationX(-side * width).alpha(0f).setDuration(duration)
                 .setInterpolator(DecelerateInterpolator())
                 .withEndAction {
                     back.setImageDrawable(null)
                     back.translationX = 0f
                 }
-            // Nothing was ready: load a cover and slide it in when it comes.
-            if (change) nextIdleCover(side)
+            if (change) {
+                // Nothing was ready: go to the idle screen and slide a cover in when it comes.
+                if (out === playingLayer) {
+                    out.animate().cancel()
+                    idleFront.alpha = 1f
+                    endDragOut(out, away = true)
+                }
+                nextIdleCover(side)
+            }
             return
         }
         back.animate().translationX(0f).alpha(1f).setDuration(duration).setInterpolator(DecelerateInterpolator())
-        front.animate().translationX(side * width).alpha(0f).setDuration(duration)
+        val oldCover = idleFront
+        out.animate().translationX(side * width).alpha(0f).setDuration(duration)
             .setInterpolator(DecelerateInterpolator())
             .withEndAction {
-                front.setImageDrawable(null)
-                front.translationX = 0f
-                front.alpha = 1f
+                if (out === playingLayer) {
+                    endDragOut(out, away = true)
+                } else {
+                    (out as? ImageView)?.setImageDrawable(null)
+                    out.translationX = 0f
+                    out.alpha = 1f
+                }
             }
+        if (out === playingLayer) {
+            oldCover.setImageDrawable(null)
+            oldCover.alpha = 1f
+        }
         idleFront = back
-        idleBack = front
+        idleBack = oldCover
         hasIdleCover = true
+        playingCoverShown = false
         shownAlbum = cover.album
         shownCover = cover.bitmap
         restartIdleInterval()
@@ -1121,7 +1261,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     }
 
     /** Fades [bitmap] in over the current idle cover, below the clock. */
-    private fun crossfadeIdle(bitmap: Bitmap) {
+    private fun crossfadeIdle(bitmap: Bitmap, fast: Boolean = false) {
+        playingCoverShown = false
         idleBack.animate().cancel()
         idleFront.animate().cancel()
         idleFront.translationX = 0f
@@ -1132,7 +1273,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleBack.bringToFront()
         findViewById<View>(R.id.clock).bringToFront()
         val old = idleFront
-        idleBack.animate().alpha(1f).setDuration(if (hasIdleCover) FADE_MS * 2 else FADE_MS)
+        idleBack.animate().alpha(1f).setDuration(if (fast) FADE_MS else if (hasIdleCover) FADE_MS * 2 else FADE_MS)
             .withEndAction { old.setImageDrawable(null) }
         idleFront = idleBack
         idleBack = old
@@ -1141,6 +1282,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     /** Slides and fades [bitmap] in over the idle cover, pushing it out in the swipe direction [slide]. */
     private fun slideIdle(bitmap: Bitmap, slide: Int) {
+        playingCoverShown = false
         val width = idleLayer.width.toFloat()
         val old = idleFront
         val new = idleBack
@@ -1238,6 +1380,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val SIDES = listOf(-1, 1) // swipe directions an idle cover is loaded ahead for
         const val BUSY_DELAY_MS = 600L // an action shows the spinner after this
         const val BUSY_TURN_MS = 900L // one turn of the spinner
+        const val BROWSE_MS = 30_000L // browsing while music plays ends after this without a touch
+        const val BACK_DIM_ALPHA = 0.35f // the back arrow on the now-playing screen while the controls are hidden
         const val GRID_SHOWN_MS = 120_000L // the album grid closes after this without a touch
         const val VOLUME_STEP = 2 // volume change per tap on a volume button
         const val VOLUME_SHOWN_MS = 3_000L // how long the volume shows next to the room name

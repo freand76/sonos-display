@@ -83,12 +83,11 @@ class AlbumGrid(
 
     /** Shows the grid moved [offset] pixels down (negative: up), following a drag. */
     fun dragTo(offset: Float) {
-        if (!isShown) {
-            root.animate().cancel()
-            root.alpha = 1f
-            root.visibility = View.VISIBLE
-            for (view in covered) view.visibility = View.INVISIBLE
-        }
+        // Also stops a closing fade, which would hide the grid mid-drag.
+        root.animate().cancel()
+        root.alpha = 1f
+        root.visibility = View.VISIBLE
+        for (view in covered) view.visibility = View.INVISIBLE
         root.translationY = offset
     }
 
