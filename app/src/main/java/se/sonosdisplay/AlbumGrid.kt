@@ -52,7 +52,7 @@ class AlbumGrid(
 
     val isShown: Boolean get() = root.visibility == View.VISIBLE
 
-    /** Sets the albums, sorted by artist and title, and fetches all covers ahead. */
+    /** Sets the albums, sorted by artist and title, and fetches the covers not yet loaded. */
     fun setAlbums(ip: String, albums: List<LibraryAlbum>) {
         val collator = Collator.getInstance(Locale("sv"))
         val sorted = albums.sortedWith(
@@ -60,11 +60,13 @@ class AlbumGrid(
                 .thenComparator { a, b -> collator.compare(sortName(a.artist), sortName(b.artist)) }
                 .thenComparator { a, b -> collator.compare(a.title, b.title) },
         )
-        if (ip == this.ip && sorted == this.albums) return
-        this.ip = ip
-        this.albums = sorted
-        title.text = root.resources.getString(R.string.albums_count, sorted.size)
-        adapter.notifyDataSetChanged()
+        if (ip != this.ip || sorted != this.albums) {
+            this.ip = ip
+            this.albums = sorted
+            title.text = root.resources.getString(R.string.albums_count, sorted.size)
+            adapter.notifyDataSetChanged()
+        }
+        // Also when unchanged: covers lost while the speaker was away are fetched again.
         for (album in sorted) thumbs.request(album.artPath, url(album), urgent = false)
     }
 

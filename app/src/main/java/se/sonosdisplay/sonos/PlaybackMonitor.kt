@@ -91,8 +91,8 @@ class PlaybackMonitor(
                 try {
                     val result = command(ip)
                     main.post { if (executor != null) onDone(result) }
-                } catch (e: IOException) {
-                    Log.i(TAG, "control failed: ${e.message}")
+                } catch (e: Exception) {
+                    Log.i(TAG, "control failed: $e")
                 }
             }
             safeTick()

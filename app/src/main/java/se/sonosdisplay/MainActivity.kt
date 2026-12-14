@@ -532,7 +532,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleWorker.execute {
             val cover = try {
                 idleCovers.nextAlbum(metrics.widthPixels, metrics.heightPixels)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Log.w(TAG, "another album failed", e)
                 null
             }
@@ -651,14 +651,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
         val coverPx = maxOf(playingCover.layoutParams.width, MIN_COVER_PX)
         artWorker.execute {
-            val bitmap = try {
-                Bitmaps.download(url, coverPx, coverPx)
-            } catch (e: IOException) {
-                Log.i(TAG, "cover download failed: ${e.message}")
+            val art = try {
+                Bitmaps.download(url, coverPx, coverPx)?.let { it to Bitmaps.backdrop(it) }
+            } catch (e: Throwable) {
+                // Also out of memory: a bad image must not stop the display.
+                Log.i(TAG, "cover failed: $e")
                 null
             }
-            val backdrop = bitmap?.let { Bitmaps.backdrop(it) }
-            runOnUiThread { if (shownArtUrl == url) showArt(bitmap, backdrop) }
+            runOnUiThread { if (shownArtUrl == url) showArt(art?.first, art?.second) }
         }
     }
 
@@ -737,12 +737,17 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleWorker.execute {
             val cover = try {
                 idleCovers.next(metrics.widthPixels, metrics.heightPixels)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Log.w(TAG, "idle cover failed", e)
                 null
             }
             // Lets the album grid fetch its covers ahead.
-            val library = if (idleCovers.librarySize > 0) idleCovers.libraryAlbums() else null
+            val library = try {
+                if (idleCovers.librarySize > 0) idleCovers.libraryAlbums() else null
+            } catch (e: Throwable) {
+                Log.w(TAG, "library failed", e)
+                null
+            }
             runOnUiThread {
                 library?.let { albumGrid.setAlbums(it.first, it.second) }
                 idleLoading = false
@@ -778,7 +783,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleWorker.execute {
             val found = try {
                 idleCovers.libraryAlbums()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Log.w(TAG, "library failed", e)
                 null
             }
@@ -797,8 +802,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleWorker.execute {
             val bitmap = try {
                 Bitmaps.download("http://$ip:${SonosApi.PORT}${album.artPath}", metrics.widthPixels, metrics.heightPixels)
-            } catch (e: IOException) {
-                Log.i(TAG, "album cover failed: ${e.message}")
+            } catch (e: Throwable) {
+                Log.i(TAG, "album cover failed: $e")
                 null
             }
             runOnUiThread {

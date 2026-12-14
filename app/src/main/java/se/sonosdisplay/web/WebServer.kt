@@ -142,6 +142,10 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
     /** Saves the uploaded image in the form field "file" in the cover folder, under a free name. */
     private fun upload(s: IHTTPSession): Response {
         if (!canWrite()) return error(Response.Status.FORBIDDEN, "The app may not write to storage")
+        // Refused before it is saved, so a huge upload cannot fill the storage.
+        val length = s.headers["content-length"]?.toLongOrNull()
+            ?: return error(Response.Status.LENGTH_REQUIRED, "Length required")
+        if (length > MAX_UPLOAD_BYTES + UPLOAD_FORM_BYTES) return error(Response.Status.BAD_REQUEST, "Larger than 20 MB")
         val files = HashMap<String, String>()
         s.parseBody(files)
         val temp = files["file"]?.let { File(it) } ?: return error(Response.Status.BAD_REQUEST, "No file")
@@ -203,6 +207,7 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
         private const val THUMB_PX = 240 // cover thumbnail size
         private const val MAX_BODY_BYTES = 64 * 1024 // largest settings request
         private const val MAX_UPLOAD_BYTES = 20L * 1024 * 1024 // largest uploaded image
+        private const val UPLOAD_FORM_BYTES = 64L * 1024 // room for the form around the image
 
         /** The running server, if any. */
         private var running: WebServer? = null

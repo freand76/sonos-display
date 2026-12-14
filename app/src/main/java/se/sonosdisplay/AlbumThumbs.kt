@@ -31,7 +31,7 @@ class AlbumThumbs(cacheDir: File, private val onLoaded: (key: String, bitmap: Bi
     private val queue = LinkedBlockingDeque<Job>()
     /** Keys queued or loading; guarded by [queue]. */
     private val pending = HashSet<String>()
-    /** Covers the speaker has no art for. */
+    /** Covers the speaker answered without art for. */
     private val missing = HashSet<String>()
 
     private class Job(val key: String, val url: String) {
@@ -74,15 +74,26 @@ class AlbumThumbs(cacheDir: File, private val onLoaded: (key: String, bitmap: Bi
             } catch (e: InterruptedException) {
                 return
             }
+            var unreachable = false
             val bitmap = try {
                 memory.get(job.key) ?: load(job)
-            } catch (e: Exception) {
+            } catch (e: IOException) {
+                Log.i(TAG, "cover ${job.key} failed: ${e.message}")
+                unreachable = true
+                null
+            } catch (e: Throwable) {
                 Log.i(TAG, "cover ${job.key} failed: ${e.message}")
                 null
             }
             synchronized(queue) {
                 pending -= job.key
-                if (bitmap == null) missing += job.key
+                if (unreachable) {
+                    // The speaker is away: drop the queue and try again when asked.
+                    for (dropped in queue) pending -= dropped.key
+                    queue.clear()
+                } else if (bitmap == null) {
+                    missing += job.key
+                }
             }
             if (bitmap != null) {
                 memory.put(job.key, bitmap)
