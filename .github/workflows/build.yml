@@ -1,6 +1,6 @@
-# Builds the release APK on every push and pull request. A pushed tag
-# "vX.Y.Z" also publishes it as a GitHub release.
-name: Build
+# Tests, then builds the release APK on every push and pull request. A
+# pushed tag "vX.Y.Z" also publishes it as a GitHub release.
+name: Test and build
 
 on:
   push:
@@ -24,6 +24,19 @@ jobs:
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@v4
+
+      # Nothing is built or released when a test or lint fails.
+      - name: Test
+        run: ./gradlew testDebugUnitTest lintDebug
+
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.html
 
       - name: Version
         run: |

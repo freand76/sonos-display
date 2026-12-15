@@ -13,6 +13,7 @@ GRADLEW ?= ./gradlew
 APP_ID := se.sonosdisplay
 MAIN_ACTIVITY := $(APP_ID)/.MainActivity
 APK := app/build/outputs/apk/debug/app-debug.apk
+RELEASE_APK := app/build/outputs/apk/release/app-release.apk
 COVERS ?= covers
 FRAME_COVERS := /sdcard/SonosDisplay/covers
 # The frame's stock photo app (its home screen) and its firmware updater.
@@ -20,7 +21,7 @@ STOCK_APPS := com.waophoto.smartframe com.waophoto.fota
 
 .DEFAULT_GOAL := help
 
-.PHONY: help studio build clean kvm-check avds emulator emulator-cold emulator-headless emulator-stop wait sideload sideload-only launch run devices logcat uninstall frame-connect frame-disconnect frame-run frame-home frame-restore push-covers screenshot
+.PHONY: help studio test check build release frame-release clean kvm-check avds emulator emulator-cold emulator-headless emulator-stop wait sideload sideload-only launch run devices logcat uninstall frame-connect frame-disconnect frame-run frame-home frame-restore push-covers screenshot
 
 help: ## Show available targets
 	@echo "Sonos Display Makefile (AVD=$(AVD), SDK_ROOT=$(SDK_ROOT))"
@@ -30,8 +31,17 @@ help: ## Show available targets
 studio: ## Open this project in Android Studio
 	nohup android-studio "$(CURDIR)" >/dev/null 2>&1 &
 
+test: ## Run the unit tests
+	$(GRADLEW) testDebugUnitTest
+
+check: test ## Run the unit tests and lint, as GitHub does before building
+	$(GRADLEW) lintDebug
+
 build: ## Build the debug APK
 	$(GRADLEW) assembleDebug
+
+release: test ## Test, then build the release APK (signed when SIGNING_* is set)
+	$(GRADLEW) assembleRelease
 
 clean: ## Clean Gradle build outputs
 	$(GRADLEW) clean
@@ -65,7 +75,7 @@ wait: ## Wait until the emulator finishes booting
 	done
 	@echo "Emulator booted and ready."
 
-sideload: build ## Build debug APK and sideload it via adb install -r
+sideload: test build ## Test, build the debug APK and sideload it via adb install -r
 	$(ADB) install -r -g $(APK)
 	$(ADB) shell appops set $(APP_ID) SYSTEM_ALERT_WINDOW allow
 
@@ -94,8 +104,12 @@ frame-connect: ## Connect adb to the photo frame over Wi-Fi (FRAME_IP)
 frame-disconnect: ## Disconnect adb from the photo frame
 	$(ADB_BIN) disconnect $(FRAME)
 
-frame-run: frame-connect ## Build, install and launch the app on the photo frame
+frame-run: frame-connect ## Test, build, install and launch the app on the photo frame
 	$(MAKE) run SERIAL=$(FRAME)
+
+frame-release: release frame-connect ## Test, build and install the release APK on the photo frame
+	$(ADB_BIN) -s $(FRAME) install -r $(RELEASE_APK)
+	$(ADB_BIN) -s $(FRAME) shell am start -n $(MAIN_ACTIVITY)
 
 frame-home: ## Make Sonos Display the frame's home screen (disables the stock apps)
 	$(ADB) shell am start -n $(MAIN_ACTIVITY)

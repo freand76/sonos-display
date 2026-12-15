@@ -42,6 +42,10 @@ android {
         // The app is not published on Google Play.
         disable += "ExpiredTargetSdkVersion"
     }
+    testOptions {
+        // Android calls such as logging do nothing in unit tests.
+        unitTests.isReturnDefaultValues = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -53,4 +57,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.recyclerview)
     implementation(libs.nanohttpd)
+    testImplementation(libs.junit)
+    // The XML parser Android has built in, for the parsing tests off the device.
+    testImplementation(libs.kxml2)
 }

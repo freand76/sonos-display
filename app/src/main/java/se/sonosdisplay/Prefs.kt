@@ -89,16 +89,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("off_end_min", v).apply()
 
     /** True when off hours are enabled and [minuteOfDay] lies within them; they may span midnight. */
-    fun isOffHours(minuteOfDay: Int): Boolean {
-        if (!offHours) return false
-        val start = offStartMin
-        val end = offEndMin
-        return when {
-            start == end -> false
-            start < end -> minuteOfDay in start until end
-            else -> minuteOfDay >= start || minuteOfDay < end
-        }
-    }
+    fun isOffHours(minuteOfDay: Int): Boolean = offHours && inOffHours(minuteOfDay, offStartMin, offEndMin)
 
     /** True to serve the settings page on the local network. */
     var webSettings: Boolean
@@ -144,5 +135,12 @@ class Prefs(context: Context) {
 
         /** [playControls]: always shown. */
         const val CONTROLS_ALWAYS = 2
+
+        /** True when [minuteOfDay] lies in the off hours from [start] to [end]; they may span midnight. */
+        fun inOffHours(minuteOfDay: Int, start: Int, end: Int): Boolean = when {
+            start == end -> false
+            start < end -> minuteOfDay in start until end
+            else -> minuteOfDay >= start || minuteOfDay < end
+        }
     }
 }

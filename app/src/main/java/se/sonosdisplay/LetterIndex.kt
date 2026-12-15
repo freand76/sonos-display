@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -21,6 +22,15 @@ class LetterIndex(context: Context, attrs: AttributeSet? = null) : View(context,
         set(value) {
             field = value
             touched = -1
+            shown = IntRange.EMPTY
+            invalidate()
+        }
+
+    /** The indexes in [letters] of the albums on screen, marked on the strip. */
+    var shown: IntRange = IntRange.EMPTY
+        set(value) {
+            if (value == field) return
+            field = value
             invalidate()
         }
 
@@ -32,8 +42,11 @@ class LetterIndex(context: Context, attrs: AttributeSet? = null) : View(context,
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
-    private val dim = ContextCompat.getColor(context, R.color.text_secondary)
+    private val dim = ContextCompat.getColor(context, R.color.text_dim)
+    private val bright = ContextCompat.getColor(context, R.color.text_primary)
     private val lit = ContextCompat.getColor(context, R.color.nixie_orange)
+    private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BAND_COLOR }
+    private val bandRect = RectF()
 
     override fun onDraw(canvas: Canvas) {
         if (letters.isEmpty()) return
@@ -41,8 +54,17 @@ class LetterIndex(context: Context, attrs: AttributeSet? = null) : View(context,
         // Sized by the width, as the layout is scaled; smaller when the letters are crowded.
         paint.textSize = minOf(width * 0.42f, slot * 0.8f)
         val lift = (paint.descent() + paint.ascent()) / 2
+        if (!shown.isEmpty()) {
+            // A band behind the letters on screen, like a scrollbar's thumb.
+            bandRect.set(0f, paddingTop + slot * shown.first, width.toFloat(), paddingTop + slot * (shown.last + 1))
+            canvas.drawRoundRect(bandRect, width / 2f, width / 2f, band)
+        }
         for ((i, letter) in letters.withIndex()) {
-            paint.color = if (i == touched) lit else dim
+            paint.color = when {
+                i == touched -> lit
+                i in shown -> bright
+                else -> dim
+            }
             canvas.drawText(letter, width / 2f, paddingTop + slot * (i + 0.5f) - lift, paint)
         }
     }
@@ -71,5 +93,9 @@ class LetterIndex(context: Context, attrs: AttributeSet? = null) : View(context,
             }
         }
         return true
+    }
+
+    private companion object {
+        const val BAND_COLOR = 0x26FFFFFF // the band behind the letters on screen
     }
 }

@@ -110,6 +110,16 @@ Build the debug APK:
 make build      # app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Run the tests:
+
+```bash
+make test       # unit tests
+make check      # unit tests and lint, as GitHub runs them
+```
+
+The targets that install the app (`sideload`, `run`, `frame-run`,
+`frame-release`) run the unit tests first and stop if one fails.
+
 The Makefile uses `$HOME/Android/Sdk/platform-tools/adb`; override with
 `make ... SDK_ROOT=/path/to/Android/Sdk` or `ADB_BIN=adb`.
 
@@ -142,7 +152,7 @@ export FRAME_IP=192.168.1.10 SERIAL=192.168.1.10:5555
 make frame-run
 ```
 
-This builds the app, installs it, grants its permissions (storage, and
+This tests and builds the app, installs it, grants its permissions (storage, and
 "draw over other apps" for the Wi-Fi back button, using `appops`) and
 starts it.
 
@@ -261,8 +271,9 @@ members only point at it.
 
 ## Releases
 
-Every push builds a signed release APK with GitHub Actions
-(`.github/workflows/build.yml`); pushing a tag `vX.Y.Z` also publishes it as
+Every push runs the unit tests and lint, then builds a signed release APK
+with GitHub Actions (`.github/workflows/build.yml`); nothing is built when
+a test or lint fails. Pushing a tag `vX.Y.Z` also publishes it as
 a GitHub release. The signing key lives in the repository secrets
 `KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
 `SIGNING_KEY_PASSWORD`. Without them the release APK is unsigned.
@@ -271,10 +282,13 @@ a GitHub release. The signing key lives in the repository secrets
 
 | Target | What it does |
 |---|---|
+| `test`, `check` | Run the unit tests; `check` adds lint |
 | `build` | Build the debug APK |
-| `run` | Build, install and launch on `SERIAL` |
+| `release` | Test, then build the release APK (signed when `SIGNING_*` is set) |
+| `run` | Test, build, install and launch on `SERIAL` |
 | `frame-connect`, `frame-disconnect` | adb connect/disconnect `FRAME_IP:5555` |
-| `frame-run` | Connect, build, install and launch on the frame |
+| `frame-run` | Connect, test, build, install and launch on the frame |
+| `frame-release` | Test, build and install the release APK on the frame |
 | `frame-home`, `frame-restore` | Make the app the home screen / restore the stock frame app |
 | `push-covers` | Copy `COVERS` (default `./covers`) to the frame |
 | `logcat` | Stream the app's log |

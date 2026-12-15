@@ -1,7 +1,7 @@
 package se.sonosdisplay.sonos
 
-import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.IOException
 import java.io.StringReader
 import java.net.HttpURLConnection
@@ -127,8 +127,11 @@ object SonosApi {
      * The track playing on the speaker at [ip]. For streams, title and artist
      * come from the station's "now playing" text and the art URL is null.
      */
-    fun positionInfo(ip: String): Track {
-        val resp = soap(ip, AV_TRANSPORT, "AVTransport", "GetPositionInfo", INSTANCE)
+    fun positionInfo(ip: String): Track =
+        parsePositionInfo(ip, soap(ip, AV_TRANSPORT, "AVTransport", "GetPositionInfo", INSTANCE))
+
+    /** The track in a GetPositionInfo answer from the speaker at [ip]; see [positionInfo]. */
+    internal fun parsePositionInfo(ip: String, resp: String): Track {
         val f = XmlText.fields(resp, setOf("TrackMetaData", "RelTime", "TrackDuration", "TrackURI", "Track"))
         val meta = f["TrackMetaData"]?.takeIf { it.startsWith("<") }
             ?.let { XmlText.fields(it, setOf("title", "creator", "album", "albumArtist", "albumArtURI", "streamContent")) }
@@ -242,21 +245,21 @@ object SonosApi {
     }
 
     /** Turns a TuneIn logo URL into the one for the 600 px version of the logo. */
-    private fun largerLogo(url: String?): String? =
+    internal fun largerLogo(url: String?): String? =
         url?.replace(TUNEIN_LOGO, "$1g.$2")
 
     /** A TuneIn logo URL in size t, q or d; the 600 px size is g. */
     private val TUNEIN_LOGO = Regex("""(radiotime-logos\.tunein\.com/[a-z]\d+)[tqd]\.(png|jpg)$""")
 
     /** The parts of a radio station's "now playing" text. */
-    private data class StreamText(val title: String?, val artist: String?, val programme: String?)
+    internal data class StreamText(val title: String?, val artist: String?, val programme: String?)
 
     /**
      * Splits a radio station's "now playing" text, either "Artist - Title" or
      * "Programme, nu spelas Artist - Title". Text without either is returned
      * as the title.
      */
-    private fun parseStreamContent(text: String): StreamText {
+    internal fun parseStreamContent(text: String): StreamText {
         var programme: String? = null
         var song = text
         val marker = NOW_PLAYING.find(text)
@@ -347,7 +350,11 @@ object SonosApi {
      */
     fun queueAlbumTracks(ip: String, number: Int): List<AlbumTrack> {
         val first = maxOf(1, number - QUEUE_REACH)
-        val window = browseTracks(ip, QUEUE, first - 1, number - first + 1 + QUEUE_REACH)
+        return albumRunAround(browseTracks(ip, QUEUE, first - 1, number - first + 1 + QUEUE_REACH), number)
+    }
+
+    /** The run of tracks in [window] around queue track [number] that share its album and album artist. */
+    internal fun albumRunAround(window: List<AlbumTrack>, number: Int): List<AlbumTrack> {
         val at = window.indexOfFirst { it.queueNumber == number }
         if (at < 0) return emptyList()
         fun sameAlbum(i: Int) =
@@ -386,10 +393,10 @@ object SonosApi {
      * The tracks in a Browse result. With [firstNumber] above 0 the items are
      * queue tracks numbered from it, non-tracks included in the count.
      */
-    private fun parseTracks(didl: String, firstNumber: Int): List<AlbumTrack> {
+    internal fun parseTracks(didl: String, firstNumber: Int): List<AlbumTrack> {
         val tracks = ArrayList<AlbumTrack>()
         try {
-            val p = Xml.newPullParser()
+            val p = XmlText.newParser()
             p.setInput(StringReader(didl))
             var inItem = false
             var items = 0
@@ -485,10 +492,10 @@ object SonosApi {
     }
 
     /** The text of every [name] element in [xml]. */
-    private fun texts(xml: String, name: String): List<String> {
+    internal fun texts(xml: String, name: String): List<String> {
         val out = ArrayList<String>()
         try {
-            val p = Xml.newPullParser()
+            val p = XmlText.newParser()
             p.setInput(StringReader(xml))
             while (p.next() != XmlPullParser.END_DOCUMENT) {
                 if (p.eventType == XmlPullParser.START_TAG && p.name?.substringAfter(':') == name) out += p.nextText()
@@ -500,12 +507,12 @@ object SonosApi {
     }
 
     /** The track file of a library cover path: "/getaa?...&u=<file URI>". */
-    private fun coverFile(artPath: String): String? =
+    internal fun coverFile(artPath: String): String? =
         artPath.substringAfter('?').split('&').firstOrNull { it.startsWith("u=") }
             ?.let { URLDecoder.decode(it.substring(2), "UTF-8") }
 
     /** The folder id of a library file URI: "x-file-cifs://h/s/d/f.m4a" gives "S://h/s/d". */
-    private fun folderOf(file: String): String? =
+    internal fun folderOf(file: String): String? =
         if (file.startsWith(FILE_SCHEME)) "S:" + file.removePrefix(FILE_SCHEME).substringBeforeLast('/') else null
 
     private const val FILE_SCHEME = "x-file-cifs:"
@@ -533,10 +540,10 @@ object SonosApi {
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     /** The albums in a library Browse result; those without art or a queue URI are left out. */
-    private fun parseAlbums(didl: String): List<LibraryAlbum> {
+    internal fun parseAlbums(didl: String): List<LibraryAlbum> {
         val albums = ArrayList<LibraryAlbum>()
         try {
-            val p = Xml.newPullParser()
+            val p = XmlText.newParser()
             p.setInput(StringReader(didl))
             var id: String? = null
             val f = HashMap<String, String>()
@@ -588,16 +595,16 @@ object SonosApi {
     private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() && it != "NOT_IMPLEMENTED" }
 
     /** "H:MM:SS" in seconds; 0 when it does not parse. */
-    private fun parseDuration(s: String?): Int {
+    internal fun parseDuration(s: String?): Int {
         val parts = s?.split(":")?.mapNotNull { it.toIntOrNull() } ?: return 0
         return if (parts.size == 3) parts[0] * 3600 + parts[1] * 60 + parts[2] else 0
     }
 
     /** Parses the ZoneGroupState XML into groups and their members. */
-    private fun parseZoneGroups(xml: String): List<ZoneGroup> {
+    internal fun parseZoneGroups(xml: String): List<ZoneGroup> {
         val groups = ArrayList<ZoneGroup>()
         try {
-            val p = Xml.newPullParser()
+            val p = XmlText.newParser()
             p.setInput(StringReader(xml))
             var coordinator: String? = null
             var members = ArrayList<Member>()
@@ -658,6 +665,10 @@ object SonosApi {
 
 /** Minimal XML helpers. Element names are matched without their namespace prefix. */
 internal object XmlText {
+    /** A pull parser that reports local names, as on Android; it also runs off the device, in tests. */
+    fun newParser(): XmlPullParser =
+        XmlPullParserFactory.newInstance().apply { isNamespaceAware = true }.newPullParser()
+
     /** Text of the first element with each of the given local names. */
     fun fields(xml: String, names: Set<String>): Map<String, String> {
         val out = HashMap<String, String>()
@@ -670,7 +681,7 @@ internal object XmlText {
     /** Calls [onStart] with the local name of every start tag. */
     private inline fun parse(xml: String, onStart: (String, XmlPullParser) -> Unit) {
         try {
-            val p = Xml.newPullParser()
+            val p = XmlText.newParser()
             p.setInput(StringReader(xml))
             while (p.next() != XmlPullParser.END_DOCUMENT) {
                 if (p.eventType == XmlPullParser.START_TAG) onStart(p.name.substringAfter(':'), p)
