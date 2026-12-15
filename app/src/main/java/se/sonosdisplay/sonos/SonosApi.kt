@@ -665,9 +665,13 @@ object SonosApi {
 
 /** Minimal XML helpers. Element names are matched without their namespace prefix. */
 internal object XmlText {
-    /** A pull parser that reports local names, as on Android; it also runs off the device, in tests. */
-    fun newParser(): XmlPullParser =
-        XmlPullParserFactory.newInstance().apply { isNamespaceAware = true }.newPullParser()
+    /** Makes parsers that report local names, as on Android; they also run off the device, in tests. */
+    private val factory: XmlPullParserFactory by lazy {
+        XmlPullParserFactory.newInstance().apply { isNamespaceAware = true }
+    }
+
+    /** A new pull parser; one per parse, as a parser is not shared between threads. */
+    fun newParser(): XmlPullParser = factory.newPullParser()
 
     /** Text of the first element with each of the given local names. */
     fun fields(xml: String, names: Set<String>): Map<String, String> {
@@ -681,7 +685,7 @@ internal object XmlText {
     /** Calls [onStart] with the local name of every start tag. */
     private inline fun parse(xml: String, onStart: (String, XmlPullParser) -> Unit) {
         try {
-            val p = XmlText.newParser()
+            val p = newParser()
             p.setInput(StringReader(xml))
             while (p.next() != XmlPullParser.END_DOCUMENT) {
                 if (p.eventType == XmlPullParser.START_TAG) onStart(p.name.substringAfter(':'), p)

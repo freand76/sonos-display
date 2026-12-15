@@ -241,6 +241,5 @@ class AlbumGrid(
         private const val COLUMNS_LANDSCAPE = 6
         private const val COLUMNS_PORTRAIT = 4
         private const val FADE_MS = 250L
-
     }
 }
