@@ -158,10 +158,11 @@ This tests and builds the app, installs it, grants its permissions (storage, and
 "draw over other apps" for the Wi-Fi back button, using `appops`) and
 starts it.
 
-To install a downloaded release APK instead:
+To install a downloaded release APK instead (with its version in the
+file name, e.g. `SonosDisplay-1.2.1.apk`):
 
 ```bash
-adb -s $SERIAL install -r -g SonosDisplay-1.2.0.apk
+adb -s $SERIAL install -r -g SonosDisplay-<version>.apk
 adb -s $SERIAL shell appops set se.sonosdisplay SYSTEM_ALERT_WINDOW allow
 ```
 
