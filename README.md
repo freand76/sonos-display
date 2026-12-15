@@ -159,7 +159,7 @@ starts it.
 To install a downloaded release APK instead:
 
 ```bash
-adb -s $SERIAL install -r -g SonosDisplay-1.0.0.apk
+adb -s $SERIAL install -r -g SonosDisplay-1.2.0.apk
 adb -s $SERIAL shell appops set se.sonosdisplay SYSTEM_ALERT_WINDOW allow
 ```
 
