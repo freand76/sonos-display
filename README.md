@@ -15,18 +15,25 @@ Sonos system.
 - **Idle:** a random album cover from your Sonos music library, zoomed to
   fill the screen and darkened, with a glowing 24-hour nixie-style clock
   on top. Tap the screen to play the album of the cover shown in the
-  selected room (it replaces the room's queue), to resume what the room
+  selected room (it replaces the room's queue and plays in album order,
+  with shuffle and repeat off), to resume what the room
   played before, or to pick another album. The list button on the
   cover shows the album's tracks: tap one to play the whole album from
   that track. Drag sideways for a new
   cover, or up or down for a scrollable grid of all albums to choose
-  from; the cover follows the finger.
+  from; the cover follows the finger. A letter strip down the side of the
+  grid jumps to the artists of a letter, and tapping an artist's name in
+  the play prompt or on the now-playing screen shows only their albums.
   Optionally the covers come from a folder of images instead (for
   example an SD card).
 - **Now playing:** while the selected room plays, its cover art, title,
   artist, album and progress. Radio shows the station logo, the station and
-  programme, and the current song when the station sends it. It returns to
+  programme, and the current song when the station sends it. Albums from
+  the queue show where you are in them ("track 3 of 12"). It returns to
   the idle screen a configurable time after playback pauses or stops.
+- **Album finished:** when an album plays to the end of the queue, its
+  cover stays on the idle screen with an offer to play it again, from the
+  start or from any of its tracks, or to pick another album.
 - **Playback controls:** play/pause, previous, next and volume for the
   room's group, shown after a tap on the now-playing screen or always.
   A back arrow goes to the idle screen: while music plays,

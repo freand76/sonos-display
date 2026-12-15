@@ -13,6 +13,7 @@
         android:paddingBottom="84dp">
 
     <TextView
+        android:id="@+id/promptLabel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:letterSpacing="0.12"
@@ -36,6 +37,7 @@
 
     <TextView
         android:id="@+id/promptArtist"
+        android:background="?attr/selectableItemBackground"
         android:paddingEnd="40dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

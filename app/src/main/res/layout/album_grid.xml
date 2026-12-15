@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- All library albums, opened by swiping up on the idle screen. -->
+<!-- All library albums, or one artist's, opened from the idle screen. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/albumGrid"
     android:layout_width="match_parent"
@@ -39,16 +39,41 @@
             android:textSize="18sp" />
     </LinearLayout>
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/gridList"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
-        android:paddingBottom="24dp"
-        android:scrollbarStyle="outsideOverlay"
-        android:scrollbarThumbVertical="@drawable/bg_grid_scrollbar"
-        android:scrollbars="vertical" />
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/gridList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingStart="24dp"
+            android:paddingEnd="72dp"
+            android:paddingBottom="24dp"
+            android:scrollbars="none" />
+
+        <!-- Jumps to the artists of a letter; hidden on an artist's page. -->
+        <se.sonosdisplay.LetterIndex
+            android:id="@+id/gridIndex"
+            android:layout_width="56dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:layout_marginEnd="8dp"
+            android:paddingBottom="16dp" />
+
+        <!-- The letter jumped to, while the strip is touched. -->
+        <TextView
+            android:id="@+id/gridLetter"
+            android:layout_width="180dp"
+            android:layout_height="180dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_busy"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:textColor="@color/nixie_orange"
+            android:textSize="84sp"
+            android:visibility="gone" />
+    </FrameLayout>
 </LinearLayout>

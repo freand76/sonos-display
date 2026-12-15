@@ -75,6 +75,7 @@ enum class TransportState { PLAYING, PAUSED, STOPPED, TRANSITIONING, UNKNOWN }
  * @property isStream true for radio and other streams.
  * @property trackUri the speaker's URI for the track.
  * @property queueNumber the track's position in the queue, from 1; 0 when unknown.
+ * @property albumArtist the album's artist, when the track names one.
  * @property fromQueue true while the track plays from the queue, so another
  *   queue track can be chosen.
  */
@@ -89,6 +90,7 @@ data class Track(
     val trackUri: String,
     val queueNumber: Int = 0,
     val fromQueue: Boolean = false,
+    val albumArtist: String? = null,
 )
 
 /**
@@ -129,7 +131,7 @@ object SonosApi {
         val resp = soap(ip, AV_TRANSPORT, "AVTransport", "GetPositionInfo", INSTANCE)
         val f = XmlText.fields(resp, setOf("TrackMetaData", "RelTime", "TrackDuration", "TrackURI", "Track"))
         val meta = f["TrackMetaData"]?.takeIf { it.startsWith("<") }
-            ?.let { XmlText.fields(it, setOf("title", "creator", "album", "albumArtURI", "streamContent")) }
+            ?.let { XmlText.fields(it, setOf("title", "creator", "album", "albumArtist", "albumArtURI", "streamContent")) }
             ?: emptyMap()
         val trackUri = f["TrackURI"].orEmpty()
 
@@ -163,6 +165,7 @@ object SonosApi {
             isStream = isStream,
             trackUri = trackUri,
             queueNumber = f["Track"]?.toIntOrNull() ?: 0,
+            albumArtist = if (isStream) null else meta["albumArtist"].clean(),
         )
     }
 
@@ -206,6 +209,11 @@ object SonosApi {
     /** Goes back to the previous track on the group coordinator at [ip]. */
     fun previous(ip: String) {
         soap(ip, AV_TRANSPORT, "AVTransport", "Previous", INSTANCE)
+    }
+
+    /** Plays the queue on the group coordinator at [ip] in order, without shuffle or repeat. */
+    fun playInOrder(ip: String) {
+        soap(ip, AV_TRANSPORT, "AVTransport", "SetPlayMode", "$INSTANCE<NewPlayMode>NORMAL</NewPlayMode>")
     }
 
     /** Jumps to track [number], counted from 1, of the queue on the group coordinator at [ip]. */
@@ -316,11 +324,12 @@ object SonosApi {
             ip, AV_TRANSPORT, "AVTransport", "SetAVTransportURI",
             "$INSTANCE<CurrentURI>x-rincon-queue:$coordinatorUuid#0</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>",
         )
-        if (startUri != null) {
-            // Found in the queue itself, so the number is right however the folders were queued.
-            val number = browseTracks(ip, QUEUE).indexOfFirst { it.uri == startUri } + 1
-            if (number > 0) seekTrack(ip, number)
-        }
+        // An album plays in its own order, whatever was left on from before.
+        playInOrder(ip)
+        // Found in the queue itself, so the number is right however the folders were queued.
+        val number = startUri?.let { uri -> browseTracks(ip, QUEUE).indexOfFirst { it.uri == uri } + 1 } ?: 0
+        // Also the first track: with shuffle on, the queue started on a random one.
+        seekTrack(ip, maxOf(1, number))
         play(ip)
     }
 

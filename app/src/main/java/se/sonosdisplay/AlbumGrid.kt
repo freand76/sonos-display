@@ -16,11 +16,13 @@ import androidx.recyclerview.widget.RecyclerView
 import se.sonosdisplay.sonos.LibraryAlbum
 import se.sonosdisplay.sonos.SonosApi
 import java.text.Collator
+import java.text.Normalizer
 import java.util.Locale
 
 /**
- * The scrollable grid of all library albums, opened from the idle screen.
- * Sorted by artist; albums without one, such as compilations, come last.
+ * The scrollable grid of all library albums, or of one artist's, opened
+ * from the idle screen. Sorted by artist; albums without one, such as
+ * compilations, come last. A strip of letters jumps through the artists.
  *
  * @param root the grid's view, from layout album_grid.
  * @param onPick called when an album is tapped.
@@ -35,6 +37,14 @@ class AlbumGrid(
 ) {
     private val list: RecyclerView = root.findViewById(R.id.gridList)
     private val title: TextView = root.findViewById(R.id.gridTitle)
+    private val index: LetterIndex = root.findViewById(R.id.gridIndex)
+    private val bigLetter: TextView = root.findViewById(R.id.gridLetter)
+    /** All albums, sorted; [albums] is what is shown of them. */
+    private var allAlbums: List<LibraryAlbum> = emptyList()
+    /** The artist whose albums are shown, or null for all. */
+    private var artist: String? = null
+    /** Where each letter of [index] starts in [albums]. */
+    private var letterStarts: List<Int> = emptyList()
     private val thumbs = AlbumThumbs(root.context.cacheDir) { key, bitmap -> onThumb(key, bitmap) }
     private var albums: List<LibraryAlbum> = emptyList()
     private var ip = ""
@@ -49,6 +59,16 @@ class AlbumGrid(
         list.setHasFixedSize(true)
         list.setItemViewCacheSize(columns * 4)
         root.findViewById<View>(R.id.gridBack).setOnClickListener { onClose() }
+        index.onTouchLetter = { i ->
+            if (i < 0) {
+                bigLetter.visibility = View.GONE
+            } else {
+                bigLetter.text = index.letters[i]
+                bigLetter.visibility = View.VISIBLE
+                list.stopScroll()
+                (list.layoutManager as GridLayoutManager).scrollToPositionWithOffset(letterStarts[i], 0)
+            }
+        }
     }
 
     val isShown: Boolean get() = root.visibility == View.VISIBLE
@@ -61,14 +81,57 @@ class AlbumGrid(
                 .thenComparator { a, b -> collator.compare(sortName(a.artist), sortName(b.artist)) }
                 .thenComparator { a, b -> collator.compare(a.title, b.title) },
         )
-        if (ip != this.ip || sorted != this.albums) {
+        if (ip != this.ip || sorted != this.allAlbums) {
             this.ip = ip
-            this.albums = sorted
-            title.text = root.resources.getString(R.string.albums_count, sorted.size)
-            adapter.notifyDataSetChanged()
+            this.allAlbums = sorted
+            showAlbums()
         }
         // Also when unchanged: covers lost while the speaker was away are fetched again.
         for (album in sorted) thumbs.request(album.artPath, url(album), urgent = false)
+    }
+
+    /** The library's albums by [name], ignoring case. */
+    fun albumsBy(name: String): List<LibraryAlbum> = allAlbums.filter { it.artist.equals(name, ignoreCase = true) }
+
+    /** Shows only the albums by [name], or all albums when null. */
+    fun showArtist(name: String?) {
+        if (name == artist) return
+        artist = name
+        showAlbums()
+        list.scrollToPosition(0)
+    }
+
+    /** Puts the albums of the chosen artist, or all, in the grid, with the letters to jump by. */
+    private fun showAlbums() {
+        val name = artist
+        albums = if (name == null) allAlbums else albumsBy(name)
+        val count = root.resources.getQuantityString(R.plurals.albums_count, albums.size, albums.size)
+        title.text = if (name == null) count else root.resources.getString(R.string.artist_albums, name, count)
+        val letters = ArrayList<String>()
+        val starts = ArrayList<Int>()
+        if (name == null) {
+            for ((i, album) in albums.withIndex()) {
+                val letter = letterOf(album)
+                // A letter sorted apart from its first run keeps only that run.
+                if (letter !in letters) {
+                    letters += letter
+                    starts += i
+                }
+            }
+        }
+        letterStarts = starts
+        index.letters = letters
+        index.visibility = if (letters.size > 1) View.VISIBLE else View.GONE
+        adapter.notifyDataSetChanged()
+    }
+
+    /** The letter [album] is filed under: its artist's first letter, "#" for digits and signs, "VA" without an artist. */
+    private fun letterOf(album: LibraryAlbum): String {
+        if (album.artist.isNullOrBlank()) return VARIOUS
+        val first = sortName(album.artist).trimStart().firstOrNull()?.uppercaseChar() ?: return "#"
+        // Å, Ä and Ö are letters of their own, as in Swedish; other accents are filed under the plain letter.
+        val plain = if (first in "ÅÄÖ") first else Normalizer.normalize(first.toString(), Normalizer.Form.NFD)[0]
+        return if (plain.isLetter()) plain.toString() else "#"
     }
 
     fun show() {
@@ -193,6 +256,7 @@ class AlbumGrid(
         private const val COLUMNS_LANDSCAPE = 6
         private const val COLUMNS_PORTRAIT = 4
         private const val FADE_MS = 250L
+        private const val VARIOUS = "VA" // the letter of albums without an artist, such as compilations
 
         /** The artist as sorted: without a leading "The", ignoring case. */
         private fun sortName(artist: String?) = artist.orEmpty().removePrefix("The ").lowercase()

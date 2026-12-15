@@ -49,7 +49,11 @@
     <string name="cd_back_to_idle">Back to the clock</string>
     <string name="cd_busy">Waiting for the speakers</string>
     <string name="cd_speaker_lost">The speakers cannot be reached</string>
-    <string name="albums_count">%1$d albums</string>
+    <plurals name="albums_count">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <string name="artist_albums">%1$s · %2$s</string>
     <string name="play_controls">Playback controls</string>
     <string name="controls_off">Off</string>
     <string name="controls_tap">On tap</string>
@@ -73,6 +77,11 @@
     <string name="pause_grace">Back to idle %1$d s after pause</string>
     <string name="corner_radius">Corner rounding %1$d</string>
     <string name="cd_cover">Album cover</string>
+    <string name="album_finished">Album finished</string>
+    <string name="play_again">Play again</string>
+    <string name="in_room">In %1$s</string>
+    <string name="album_track_of">%1$s · track %2$d of %3$d</string>
+    <string name="track_of">Track %1$d of %2$d</string>
     <string name="cd_tracks">Choose a track</string>
     <string name="choose_track">Tracks</string>
     <string name="cd_playing_track">%1$s, playing</string>
