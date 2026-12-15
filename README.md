@@ -257,8 +257,13 @@ images can also be uploaded and deleted from a browser.
 | `sonos/RoomFinder.kt` | Lists the rooms and their groups, for both settings pages |
 | `sonos/PlaybackMonitor.kt` | Polls the selected room's group coordinator every 2 s; re-resolves groups and IP addresses when they change |
 | `IdleCovers.kt` | Random idle covers from the library or a folder; albums without art are skipped |
-| `MainActivity.kt` | The home screen: idle and now-playing modes |
+| `MainActivity.kt` | The home screen: idle and now-playing modes, swipes and drags |
+| `PlayPrompt.kt` | The card that offers to play an album, or a finished one again |
+| `PlayingTracks.kt`, `QueueAlbum.kt` | The playing album's track list, "track x of y" and when the album has ended |
+| `TrackList.kt` | The track lists in the play prompt and on the now-playing cover |
 | `AlbumGrid.kt`, `AlbumThumbs.kt` | The grid of all albums, and its covers cached in memory and on disk |
+| `AlbumShelf.kt`, `LetterIndex.kt` | Album order, and the A–Z strip beside the grid |
+| `Busy.kt`, `Ui.kt` | The spinner, and small view helpers |
 | `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings |
 | `NixieClockView.kt`, `ScreenMaskView.kt` | The clock, and the corner/edge mask |
 | `Scaler.kt` | Scales the layouts to the screen size |
