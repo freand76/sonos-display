@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The now-playing cover, with the album's track list over it on request. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/coverFrame"
+    android:layout_width="640dp"
+    android:layout_height="640dp">
+
+    <ImageView
+        android:id="@+id/playingCover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/cd_cover"
+        android:scaleType="fitCenter" />
+
+    <LinearLayout
+        android:id="@+id/playingTracksPanel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_tracks_panel"
+        android:clickable="true"
+        android:focusable="false"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <!-- Beside the button that closes the list. -->
+        <TextView
+            android:id="@+id/playingTracksTitle"
+            android:layout_width="match_parent"
+            android:layout_height="112dp"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:letterSpacing="0.12"
+            android:maxLines="1"
+            android:paddingStart="116dp"
+            android:paddingEnd="24dp"
+            android:textAllCaps="true"
+            android:textColor="@color/nixie_orange"
+            android:textSize="16sp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/playingTracks"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:scrollbarStyle="outsideOverlay"
+            android:scrollbarThumbVertical="@drawable/bg_grid_scrollbar"
+            android:scrollbars="vertical" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/playingTracksButton"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="20dp"
+        android:background="@drawable/bg_tracks_button"
+        android:contentDescription="@string/cd_tracks"
+        android:padding="18dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_tracks"
+        android:visibility="gone" />
+</FrameLayout>

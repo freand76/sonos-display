@@ -33,11 +33,19 @@
                 android:layout_height="400dp"
                 android:layout_gravity="center_horizontal" />
 
-            <include
-                layout="@layout/play_prompt_info"
+            <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="32dp" />
+                android:layout_marginTop="32dp">
+
+                <include
+                    android:id="@+id/promptInfo"
+                    layout="@layout/play_prompt_info"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <include layout="@layout/play_prompt_tracks" />
+            </FrameLayout>
         </LinearLayout>
 
         <ImageButton

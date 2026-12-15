@@ -16,7 +16,9 @@ Sonos system.
   fill the screen and darkened, with a glowing 24-hour nixie-style clock
   on top. Tap the screen to play the album of the cover shown in the
   selected room (it replaces the room's queue), to resume what the room
-  played before, or to pick another album. Drag sideways for a new
+  played before, or to pick another album. The list button on the
+  cover shows the album's tracks: tap one to play the whole album from
+  that track. Drag sideways for a new
   cover, or up or down for a scrollable grid of all albums to choose
   from; the cover follows the finger.
   Optionally the covers come from a folder of images instead (for
@@ -31,7 +33,10 @@ Sonos system.
   covers and the album grid can be browsed there, and the now-playing
   screen comes back after 30 seconds without a touch or a tap on the
   playing cover. Dragging sideways or up and down on the now-playing
-  screen starts browsing the same way.
+  screen starts browsing the same way. With the controls shown, the list
+  button on the cover shows the playing album's tracks to jump to
+  another; it is there for music played from the queue, not for radio,
+  TV, line-in or Spotify Connect.
 - **Groups:** follow a room and the display shows whatever that room plays,
   also when it is grouped with other rooms; joining and leaving groups is
   picked up within a few seconds.

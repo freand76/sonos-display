@@ -35,6 +35,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
+import se.sonosdisplay.sonos.AlbumTrack
 import se.sonosdisplay.sonos.LibraryAlbum
 import se.sonosdisplay.sonos.PlaybackMonitor
 import se.sonosdisplay.sonos.SonosApi
@@ -72,6 +73,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private lateinit var playingLayer: View
     private lateinit var playingBackdrop: ImageView
     private lateinit var playingCover: ImageView
+    /** The cover with the track list button and list over it. */
+    private lateinit var coverFrame: View
+    private lateinit var playingTracksButton: View
+    private lateinit var playingTracksView: View
+    private lateinit var playingTracks: TrackList
+    private lateinit var promptInfo: View
+    private lateinit var promptTracksPanel: View
+    private lateinit var promptTracks: TrackList
     private lateinit var titleView: TextView
     private lateinit var artistView: TextView
     private lateinit var albumView: TextView
@@ -113,6 +122,25 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private var promptAlbum: LibraryAlbum? = null
     /** Counts play prompts opened, so a late answer for an earlier one is dropped. */
     private var promptSerial = 0
+    /** Counts track lists asked for in the play prompt, so a late one is dropped. */
+    private var promptTracksSerial = 0
+    /** True while the track list shows over the now-playing cover. */
+    private var tracksOpen = false
+    /** Counts track lists asked for on the now-playing screen, so a late one is dropped. */
+    private var tracksSerial = 0
+    /** The queue track the now-playing track list was last matched to. */
+    private var tracksNumber = 0
+
+    /** Closes the now-playing track list when nobody uses it. */
+    private val closeTracks = Runnable { closePlayingTracks() }
+
+    /** True while a tap waits for the first idle cover to offer its album. */
+    private var promptWaiting = false
+    /** True once the speakers were found, which library covers need. */
+    private var speakersFound = false
+
+    /** Tries again to show an idle cover while none is shown. */
+    private val retryIdle = Runnable { loadIdleCover() }
 
     /** Closes the play prompt when nobody answers it. */
     private val hidePrompt = Runnable { showPlayPrompt(false) }
@@ -322,12 +350,26 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // On the home screen Back closes the album grid, else ends browsing.
-        if (albumGrid.isShown) leaveAlbumGrid() else stopBrowsing()
+        // On the home screen Back closes a track list, the play prompt or the album grid, else ends browsing.
+        when {
+            albumGrid.isShown -> leaveAlbumGrid()
+            tracksOpen -> closePlayingTracks()
+            playPrompt.visibility == View.VISIBLE && promptAlbum != null ->
+                if (promptTracksPanel.visibility == View.VISIBLE) showPromptTracks(false) else showPlayPrompt(false)
+            else -> stopBrowsing()
+        }
     }
 
-    /** Keeps the album grid open while it is used. */
+    /** Keeps the album grid, the play prompt and track lists open while they are used. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (tracksOpen) {
+            handler.removeCallbacks(closeTracks)
+            handler.postDelayed(closeTracks, TRACKS_SHOWN_MS)
+        }
+        if (playPrompt.visibility == View.VISIBLE && promptAlbum != null) {
+            handler.removeCallbacks(hidePrompt)
+            handler.postDelayed(hidePrompt, PROMPT_SHOWN_MS)
+        }
         if (browsing) {
             handler.removeCallbacks(endBrowse)
             handler.postDelayed(endBrowse, BROWSE_MS)
@@ -446,6 +488,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     override fun onPlaybackUpdate(update: PlaybackMonitor.Update) {
         lastUpdate = update
         fade(speakerLost, !update.reachable)
+        if (!speakersFound && monitor.knownSpeakerIps.isNotEmpty()) {
+            speakersFound = true
+            // The first cover failed while the speakers were unknown: no need to wait for the retry.
+            if (!hasIdleCover && !idleLoading && showWhenLoaded == null) {
+                handler.removeCallbacks(retryIdle)
+                loadIdleCover()
+            }
+        }
         val track = update.track
         val now = SystemClock.elapsedRealtime()
         val playing = update.state == TransportState.PLAYING ||
@@ -476,8 +526,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         backToIdle = findViewById(R.id.backToIdle)
         backToIdle.setOnClickListener { if (playingNow) startBrowsing() else setMode(Mode.IDLE) }
         playingLayer.setOnClickListener {
-            if (prefs.playControls == Prefs.CONTROLS_TAP) showControls(controls.visibility != View.VISIBLE)
+            if (tracksOpen) closePlayingTracks()
+            else if (prefs.playControls == Prefs.CONTROLS_TAP) showControls(controls.visibility != View.VISIBLE)
         }
+        coverFrame = findViewById(R.id.coverFrame)
+        playingTracksView = findViewById(R.id.playingTracksPanel)
+        playingTracks = TrackList(findViewById(R.id.playingTracks), ::pickQueueTrack)
+        playingTracksButton = findViewById(R.id.playingTracksButton)
+        playingTracksButton.setOnClickListener { if (tracksOpen) closePlayingTracks() else openPlayingTracks() }
         val playingTouch = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent) = playingLayer.performClick()
@@ -507,7 +563,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Wires the tap on the idle screen that offers to play the cover's album. */
     private fun bindPlayPrompt() {
         playPrompt = findViewById(R.id.playPrompt)
-        idleLayer.setOnClickListener { if (browsing && playingCoverShown) stopBrowsing() else showPlayPrompt(true) }
+        idleLayer.setOnClickListener {
+            when {
+                browsing && playingCoverShown -> stopBrowsing()
+                !hasIdleCover -> promptWhenCoverShown()
+                else -> showPlayPrompt(true)
+            }
+        }
         val swipe = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent) = idleLayer.performClick()
@@ -526,17 +588,106 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
         findViewById<View>(R.id.promptAnother).setOnClickListener { anotherAlbum() }
         findViewById<View>(R.id.promptBrowse).setOnClickListener { openAlbumGrid() }
-        findViewById<View>(R.id.promptPlay).setOnClickListener {
-            val album = promptAlbum
-            showPlayPrompt(false)
-            // The new album shows on the now-playing screen once it plays.
-            stopBrowsing(show = false)
-            if (album != null) {
-                monitor.control({ ip ->
-                    val uuid = monitor.coordinatorUuid ?: throw IOException("no group coordinator yet")
-                    SonosApi.playAlbum(ip, uuid, album)
-                }, busyBegin())
+        findViewById<View>(R.id.promptPlay).setOnClickListener { playPromptAlbum(null) }
+        promptInfo = findViewById(R.id.promptInfo)
+        promptTracksPanel = findViewById(R.id.promptTracksPanel)
+        promptTracks = TrackList(findViewById(R.id.promptTracks)) { playPromptAlbum(it.uri) }
+        findViewById<View>(R.id.promptTracksButton).setOnClickListener {
+            showPromptTracks(promptTracksPanel.visibility != View.VISIBLE)
+        }
+    }
+
+    /** Plays the prompt's album in full, starting from the track whose file is [startUri] when given. */
+    private fun playPromptAlbum(startUri: String?) {
+        val album = promptAlbum
+        showPlayPrompt(false)
+        // The new album shows on the now-playing screen once it plays.
+        stopBrowsing(show = false)
+        if (album != null) {
+            monitor.control({ ip ->
+                val uuid = monitor.coordinatorUuid ?: throw IOException("no group coordinator yet")
+                SonosApi.playAlbum(ip, uuid, album, startUri)
+            }, busyBegin())
+        }
+    }
+
+    /** Shows the prompt album's tracks in place of the prompt's text, or the text again. */
+    private fun showPromptTracks(show: Boolean) {
+        val serial = ++promptTracksSerial
+        if (!show) {
+            promptTracksPanel.visibility = View.GONE
+            promptInfo.visibility = View.VISIBLE
+            return
+        }
+        val album = promptAlbum ?: return
+        monitor.control({ SonosApi.albumTracks(it, album) }, busyBegin()) { tracks ->
+            if (serial != promptTracksSerial || album != promptAlbum || tracks.isEmpty()) return@control
+            promptTracks.setTracks(tracks)
+            // In the text's place, at the text's height, so the card keeps its size.
+            promptTracksPanel.layoutParams.height = promptInfo.height
+            promptInfo.visibility = View.INVISIBLE
+            promptTracksPanel.visibility = View.VISIBLE
+        }
+    }
+
+    /** True when another track of [track]'s album can be chosen: it plays from the queue. */
+    private fun canChooseTrack(track: Track?) =
+        track != null && track.fromQueue && !track.isStream && track.queueNumber > 0
+
+    /** Reads the playing album's tracks from the queue and shows them over the cover. */
+    private fun openPlayingTracks() {
+        val number = lastUpdate?.track?.takeIf { canChooseTrack(it) }?.queueNumber ?: return
+        val serial = ++tracksSerial
+        tracksNumber = number
+        monitor.control({ SonosApi.queueAlbumTracks(it, number) }, busyBegin()) { tracks ->
+            if (serial != tracksSerial || mode != Mode.PLAYING || tracks.isEmpty()) return@control
+            val now = lastUpdate?.track?.queueNumber ?: number
+            playingTracks.setTracks(tracks, tracks.indexOfFirst { it.queueNumber == now })
+            findViewById<TextView>(R.id.playingTracksTitle).text = tracks.first().album
+            if (!tracksOpen) {
+                tracksOpen = true
+                fade(playingTracksView, true)
+                // The controls, with the button that closes the list, stay while it is open.
+                showControls(true)
             }
+            handler.removeCallbacks(closeTracks)
+            handler.postDelayed(closeTracks, TRACKS_SHOWN_MS)
+        }
+    }
+
+    /** Hides the track list over the now-playing cover; the controls then stay a while when [keepControls]. */
+    private fun closePlayingTracks(keepControls: Boolean = true) {
+        handler.removeCallbacks(closeTracks)
+        tracksSerial++
+        if (!tracksOpen) return
+        tracksOpen = false
+        if (keepControls) {
+            fade(playingTracksView, false)
+            showControls(true)
+        } else {
+            playingTracksView.animate().cancel()
+            playingTracksView.visibility = View.GONE
+        }
+    }
+
+    /** Follows the playing track in the open track list, reading the list again for another album. */
+    private fun followPlayingTracks(track: Track) {
+        if (!tracksOpen) return
+        if (!canChooseTrack(track)) return closePlayingTracks()
+        if (track.queueNumber == tracksNumber) return
+        tracksNumber = track.queueNumber
+        val index = playingTracks.tracks.indexOfFirst { it.queueNumber == track.queueNumber }
+        playingTracks.setCurrent(index)
+        // Another album: its tracks replace the list.
+        if (index < 0) openPlayingTracks()
+    }
+
+    /** Plays queue track [track] of the playing album. */
+    private fun pickQueueTrack(track: AlbumTrack) {
+        closePlayingTracks()
+        onControl {
+            SonosApi.seekTrack(it, track.queueNumber)
+            SonosApi.play(it)
         }
     }
 
@@ -569,14 +720,46 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         } else if (playPrompt.visibility == View.VISIBLE) {
             promptAlbum = null
             promptSerial++
+            promptTracksSerial++
             playPrompt.animate().alpha(0f).setDuration(CONTROLS_FADE_MS)
                 .withEndAction { playPrompt.visibility = View.GONE }
+        }
+    }
+
+    /**
+     * A tap before the first idle cover is shown: waits for it with the
+     * spinner, then offers to play its album.
+     */
+    private fun promptWhenCoverShown() {
+        if (promptWaiting) return
+        promptWaiting = true
+        val end = busyBegin()
+        var tries = 0
+        lateinit var waiter: () -> Unit
+        waiter = {
+            // Posted: the waiters are told just before the cover is shown.
+            handler.post {
+                if (!hasIdleCover && ++tries < PROMPT_WAIT_TRIES) {
+                    // That cover failed: wait for the next try.
+                    idleWaiters += waiter
+                } else {
+                    end()
+                    promptWaiting = false
+                    if (hasIdleCover && !albumGrid.isShown) showPlayPrompt(true)
+                }
+            }
+        }
+        idleWaiters += waiter
+        if (!idleLoading && showWhenLoaded == null) {
+            handler.removeCallbacks(retryIdle)
+            loadIdleCover()
         }
     }
 
     /** Puts [album] and its [cover] in the play prompt. */
     private fun showPromptAlbum(album: LibraryAlbum, cover: Bitmap?) {
         promptAlbum = album
+        showPromptTracks(false)
         findViewById<TextView>(R.id.promptAlbum).text = album.title
         setText(findViewById(R.id.promptArtist), album.artist)
         findViewById<ImageView>(R.id.promptCover).setImageBitmap(cover)
@@ -693,12 +876,15 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             controls.visibility = View.GONE
             controlsShown = false
             showBackToIdle(animate)
+            showTracksButton(animate)
             return
         }
         val visible = show || setting == Prefs.CONTROLS_ALWAYS
         controlsShown = visible
         showBackToIdle(animate)
-        if (visible && setting == Prefs.CONTROLS_TAP) handler.postDelayed(hideControls, CONTROLS_SHOWN_MS)
+        showTracksButton(animate)
+        // An open track list keeps them; closing it shows them for the full time again.
+        if (visible && setting == Prefs.CONTROLS_TAP && !tracksOpen) handler.postDelayed(hideControls, CONTROLS_SHOWN_MS)
         controls.animate().cancel()
         if (visible) {
             if (controls.visibility != View.VISIBLE) controls.alpha = 0f
@@ -709,6 +895,18 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 .withEndAction { controls.visibility = View.INVISIBLE }
         } else {
             controls.visibility = View.INVISIBLE
+        }
+    }
+
+    /** Shows the track list button on the now-playing cover with the controls, when a track can be chosen. */
+    private fun showTracksButton(animate: Boolean = true) {
+        val show = controlsShown && canChooseTrack(lastUpdate?.track)
+        if (animate) {
+            fade(playingTracksButton, show)
+        } else {
+            playingTracksButton.animate().cancel()
+            playingTracksButton.alpha = 1f
+            playingTracksButton.visibility = if (show) View.VISIBLE else View.GONE
         }
     }
 
@@ -779,6 +977,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val skip = if (track.isStream) View.GONE else View.VISIBLE
         previousButton.visibility = skip
         nextButton.visibility = skip
+        showTracksButton()
+        followPlayingTracks(track)
         if (track.durationSec > 0) {
             progress.visibility = View.VISIBLE
             progress.progress = (track.positionSec * 1000L / track.durationSec).toInt().coerceIn(0, 1000)
@@ -793,7 +993,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             showArt(null)
             return
         }
-        val coverPx = maxOf(playingCover.layoutParams.width, MIN_COVER_PX)
+        val coverPx = maxOf(coverFrame.layoutParams.width, MIN_COVER_PX)
         artWorker.execute {
             val art = try {
                 Bitmaps.download(url, coverPx, coverPx)?.let { it to Bitmaps.backdrop(it) }
@@ -809,7 +1009,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** Shows the cover and backdrop; without a cover the track details take the whole width. */
     private fun showArt(cover: Bitmap?, backdrop: Bitmap? = null) {
         playingCover.setImageBitmap(cover)
-        playingCover.visibility = if (cover != null) View.VISIBLE else View.GONE
+        coverFrame.visibility = if (cover != null) View.VISIBLE else View.GONE
         playingBackdrop.setImageBitmap(backdrop)
     }
 
@@ -831,6 +1031,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         showPlayPrompt(false)
         closeAlbumGrid()
         if (next == Mode.IDLE) {
+            closePlayingTracks(keepControls = false)
             showControls(false, animate = false)
             shownArtUrl = NOT_SHOWN
             if (loadCover) loadIdleCover()
@@ -937,7 +1138,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                     showIdleCover(cover, slide)
                     preloadIdleCover()
                 } else if (!hasIdleCover) {
-                    handler.postDelayed({ loadIdleCover() }, IDLE_RETRY_MS)
+                    handler.postDelayed(retryIdle, IDLE_RETRY_MS)
                 }
             }
         }
@@ -950,6 +1151,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
      * starts browsing. Other touches go to [detector] (tap).
      */
     private fun onScreenTouch(e: MotionEvent, detector: GestureDetector, fromPlaying: Boolean): Boolean {
+        // An open track list takes the screen's drags; a tap closes it.
+        if (fromPlaying && tracksOpen && !dragging && !gridDragging) return detector.onTouchEvent(e)
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             touchX = e.rawX
             touchY = e.rawY
@@ -1030,6 +1233,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         if (away) {
             // The now-playing screen has left: switch to idle without a fade.
             mode = Mode.IDLE
+            closePlayingTracks(keepControls = false)
             playingLayer.visibility = View.GONE
             playingLayer.translationX = 0f
             playingLayer.translationY = 0f
@@ -1398,6 +1602,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         const val FADE_MS = 700L // screen crossfade duration
         const val MIN_COVER_PX = 320 // smallest size covers are downloaded at
         const val IDLE_RETRY_MS = 10_000L // retry delay while no idle cover is shown
+        const val PROMPT_WAIT_TRIES = 3 // idle cover tries a tap waits through to offer the album
         const val OFF_HOURS_CHECK_MS = 30_000L // off-hours check interval
         const val PEEK_MS = 30_000L // how long a tap lifts the off-hours black screen
         const val NOT_SHOWN = "\u0000not-shown" // shownArtUrl before any art is shown
@@ -1416,6 +1621,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         const val BROWSE_MS = 30_000L // browsing while music plays ends after this without a touch
         const val BACK_DIM_ALPHA = 0.35f // the back arrow on the now-playing screen while the controls are hidden
         const val GRID_SHOWN_MS = 120_000L // the album grid closes after this without a touch
+        const val TRACKS_SHOWN_MS = 30_000L // the now-playing track list closes after this without a touch
         const val VOLUME_STEP = 2 // volume change per tap on a volume button
         const val VOLUME_SHOWN_MS = 3_000L // how long the volume shows next to the room name
         const val PREVIEW_PX = 640 // width of the screen preview for the web settings

@@ -73,4 +73,7 @@
     <string name="pause_grace">Back to idle %1$d s after pause</string>
     <string name="corner_radius">Corner rounding %1$d</string>
     <string name="cd_cover">Album cover</string>
+    <string name="cd_tracks">Choose a track</string>
+    <string name="choose_track">Tracks</string>
+    <string name="cd_playing_track">%1$s, playing</string>
 </resources>

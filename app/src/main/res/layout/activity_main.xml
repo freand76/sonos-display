@@ -180,12 +180,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <ImageView
-                android:id="@+id/playingCover"
-                android:layout_width="640dp"
-                android:layout_height="640dp"
-                android:contentDescription="@string/cd_cover"
-                android:scaleType="fitCenter" />
+            <include layout="@layout/playing_cover" />
         </LinearLayout>
     </FrameLayout>
 

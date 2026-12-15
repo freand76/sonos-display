@@ -29,12 +29,20 @@
 
             <include layout="@layout/play_prompt_cover" />
 
-            <include
-                layout="@layout/play_prompt_info"
+            <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="44dp"
-                android:layout_weight="1" />
+                android:layout_weight="1">
+
+                <include
+                    android:id="@+id/promptInfo"
+                    layout="@layout/play_prompt_info"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <include layout="@layout/play_prompt_tracks" />
+            </FrameLayout>
         </LinearLayout>
 
         <ImageButton

@@ -40,8 +40,28 @@ data class LibraryAlbum(
     val uri: String,
 )
 
-/** The current source, e.g. a radio station, with its name and logo. */
-data class MediaInfo(val title: String?, val artUrl: String?)
+/**
+ * The current source, e.g. a radio station, with its name and logo.
+ *
+ * @property uri the source URI; "x-rincon-queue:…" while the queue plays.
+ */
+data class MediaInfo(val title: String?, val artUrl: String?, val uri: String? = null)
+
+/**
+ * A track of a library album or of the queue.
+ *
+ * @property uri the track's file URI, as the queue holds it.
+ * @property queueNumber its position in the queue, from 1; 0 when not from the queue.
+ * @property albumArtist the album's artist, which tells same-named albums apart.
+ */
+data class AlbumTrack(
+    val title: String,
+    val artist: String?,
+    val album: String?,
+    val uri: String,
+    val queueNumber: Int = 0,
+    val albumArtist: String? = null,
+)
 
 /** A speaker's AVTransport state. */
 enum class TransportState { PLAYING, PAUSED, STOPPED, TRANSITIONING, UNKNOWN }
@@ -54,6 +74,9 @@ enum class TransportState { PLAYING, PAUSED, STOPPED, TRANSITIONING, UNKNOWN }
  * @property durationSec track length in seconds, 0 for streams.
  * @property isStream true for radio and other streams.
  * @property trackUri the speaker's URI for the track.
+ * @property queueNumber the track's position in the queue, from 1; 0 when unknown.
+ * @property fromQueue true while the track plays from the queue, so another
+ *   queue track can be chosen.
  */
 data class Track(
     val title: String?,
@@ -64,6 +87,8 @@ data class Track(
     val durationSec: Int,
     val isStream: Boolean,
     val trackUri: String,
+    val queueNumber: Int = 0,
+    val fromQueue: Boolean = false,
 )
 
 /**
@@ -102,7 +127,7 @@ object SonosApi {
      */
     fun positionInfo(ip: String): Track {
         val resp = soap(ip, AV_TRANSPORT, "AVTransport", "GetPositionInfo", INSTANCE)
-        val f = XmlText.fields(resp, setOf("TrackMetaData", "RelTime", "TrackDuration", "TrackURI"))
+        val f = XmlText.fields(resp, setOf("TrackMetaData", "RelTime", "TrackDuration", "TrackURI", "Track"))
         val meta = f["TrackMetaData"]?.takeIf { it.startsWith("<") }
             ?.let { XmlText.fields(it, setOf("title", "creator", "album", "albumArtURI", "streamContent")) }
             ?: emptyMap()
@@ -137,6 +162,7 @@ object SonosApi {
             durationSec = parseDuration(f["TrackDuration"]),
             isStream = isStream,
             trackUri = trackUri,
+            queueNumber = f["Track"]?.toIntOrNull() ?: 0,
         )
     }
 
@@ -182,6 +208,11 @@ object SonosApi {
         soap(ip, AV_TRANSPORT, "AVTransport", "Previous", INSTANCE)
     }
 
+    /** Jumps to track [number], counted from 1, of the queue on the group coordinator at [ip]. */
+    fun seekTrack(ip: String, number: Int) {
+        soap(ip, AV_TRANSPORT, "AVTransport", "Seek", "$INSTANCE<Unit>TRACK_NR</Unit><Target>$number</Target>")
+    }
+
     /** Changes the volume of the group led by the coordinator at [ip] by [delta]; returns the new volume. */
     fun changeGroupVolume(ip: String, delta: Int): Int {
         val resp = soap(
@@ -195,10 +226,11 @@ object SonosApi {
     /** The source playing on the speaker at [ip]: for radio, the station name and logo. */
     fun mediaInfo(ip: String): MediaInfo {
         val resp = soap(ip, AV_TRANSPORT, "AVTransport", "GetMediaInfo", INSTANCE)
-        val meta = XmlText.fields(resp, setOf("CurrentURIMetaData"))["CurrentURIMetaData"]
-            ?.takeIf { it.startsWith("<") } ?: return MediaInfo(null, null)
+        val info = XmlText.fields(resp, setOf("CurrentURI", "CurrentURIMetaData"))
+        val uri = info["CurrentURI"].clean()
+        val meta = info["CurrentURIMetaData"]?.takeIf { it.startsWith("<") } ?: return MediaInfo(null, null, uri)
         val f = XmlText.fields(meta, setOf("title", "albumArtURI"))
-        return MediaInfo(f["title"].clean(), largerLogo(absoluteUrl(ip, f["albumArtURI"].clean())))
+        return MediaInfo(f["title"].clean(), largerLogo(absoluteUrl(ip, f["albumArtURI"].clean())), uri)
     }
 
     /** Turns a TuneIn logo URL into the one for the 600 px version of the logo. */
@@ -261,10 +293,11 @@ object SonosApi {
 
     /**
      * Replaces the queue of the group coordinator at [ip], whose id is
-     * [coordinatorUuid], with [album] and starts playing it. The album is
-     * queued folder by folder (see [albumFolders]), so it plays in full.
+     * [coordinatorUuid], with [album] and starts playing it, from the track
+     * whose file is [startUri] when given. The album is queued folder by
+     * folder (see [albumFolders]), so it plays in full.
      */
-    fun playAlbum(ip: String, coordinatorUuid: String, album: LibraryAlbum) {
+    fun playAlbum(ip: String, coordinatorUuid: String, album: LibraryAlbum, startUri: String? = null) {
         val folders = albumFolders(ip, album)
         soap(ip, AV_TRANSPORT, "AVTransport", "RemoveAllTracksFromQueue", INSTANCE)
         if (folders.isEmpty()) {
@@ -283,7 +316,105 @@ object SonosApi {
             ip, AV_TRANSPORT, "AVTransport", "SetAVTransportURI",
             "$INSTANCE<CurrentURI>x-rincon-queue:$coordinatorUuid#0</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>",
         )
+        if (startUri != null) {
+            // Found in the queue itself, so the number is right however the folders were queued.
+            val number = browseTracks(ip, QUEUE).indexOfFirst { it.uri == startUri } + 1
+            if (number > 0) seekTrack(ip, number)
+        }
         play(ip)
+    }
+
+    /** The tracks [playAlbum] queues for [album], in order. */
+    fun albumTracks(ip: String, album: LibraryAlbum): List<AlbumTrack> {
+        val folders = albumFolders(ip, album)
+        return if (folders.isEmpty()) browseTracks(ip, album.id) else folders.flatMap { browseTracks(ip, it) }
+    }
+
+    /**
+     * The run of queue tracks on the group coordinator at [ip] around queue
+     * track [number] that share its album: the album being played, also
+     * when the queue holds more. Albums longer than [QUEUE_REACH] tracks on
+     * either side are cut there.
+     */
+    fun queueAlbumTracks(ip: String, number: Int): List<AlbumTrack> {
+        val first = maxOf(1, number - QUEUE_REACH)
+        val window = browseTracks(ip, QUEUE, first - 1, number - first + 1 + QUEUE_REACH)
+        val at = window.indexOfFirst { it.queueNumber == number }
+        if (at < 0) return emptyList()
+        fun sameAlbum(i: Int) =
+            window[i].album == window[at].album && window[i].albumArtist == window[at].albumArtist
+        var start = at
+        while (start > 0 && sameAlbum(start - 1)) start--
+        var end = at
+        while (end < window.size - 1 && sameAlbum(end + 1)) end++
+        return window.subList(start, end + 1)
+    }
+
+    /**
+     * The tracks in the library or queue container [id], from index [start]
+     * and at most [limit]. Sub-folders and other non-tracks are left out.
+     */
+    private fun browseTracks(ip: String, id: String, start: Int = 0, limit: Int = Int.MAX_VALUE): List<AlbumTrack> {
+        val tracks = ArrayList<AlbumTrack>()
+        var index = start
+        while (index - start < limit) {
+            val count = minOf(BROWSE_PAGE, limit - (index - start))
+            val args = "<ObjectID>${escape(id)}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag>" +
+                "<Filter>dc:title,dc:creator,upnp:album,r:albumArtist,upnp:class,res</Filter><StartingIndex>$index</StartingIndex>" +
+                "<RequestedCount>$count</RequestedCount><SortCriteria></SortCriteria>"
+            val resp = soap(ip, "/MediaServer/ContentDirectory/Control", "ContentDirectory", "Browse", args)
+            val f = XmlText.fields(resp, setOf("Result", "NumberReturned", "TotalMatches"))
+            f["Result"]?.let { tracks += parseTracks(it, if (id == QUEUE) index + 1 else 0) }
+            val returned = f["NumberReturned"]?.toIntOrNull() ?: 0
+            val total = f["TotalMatches"]?.toIntOrNull() ?: 0
+            index += returned
+            if (returned == 0 || index >= total) break
+        }
+        return tracks
+    }
+
+    /**
+     * The tracks in a Browse result. With [firstNumber] above 0 the items are
+     * queue tracks numbered from it, non-tracks included in the count.
+     */
+    private fun parseTracks(didl: String, firstNumber: Int): List<AlbumTrack> {
+        val tracks = ArrayList<AlbumTrack>()
+        try {
+            val p = Xml.newPullParser()
+            p.setInput(StringReader(didl))
+            var inItem = false
+            var items = 0
+            val f = HashMap<String, String>()
+            while (p.next() != XmlPullParser.END_DOCUMENT) {
+                val local = p.name?.substringAfter(':')
+                when {
+                    p.eventType == XmlPullParser.START_TAG && local == "item" -> {
+                        inItem = true
+                        f.clear()
+                    }
+                    p.eventType == XmlPullParser.START_TAG && inItem && local in TRACK_FIELDS && local !in f ->
+                        f[local!!] = p.nextText()
+                    p.eventType == XmlPullParser.END_TAG && local == "item" -> {
+                        inItem = false
+                        val number = if (firstNumber > 0) firstNumber + items else 0
+                        items++
+                        val uri = f["res"].clean() ?: continue
+                        if (f["class"]?.startsWith("object.item.audioItem") != true) continue
+                        tracks += AlbumTrack(
+                            title = f["title"].clean() ?: uri.substringAfterLast('/'),
+                            artist = f["creator"].clean(),
+                            album = f["album"].clean(),
+                            uri = uri,
+                            queueNumber = number,
+                            albumArtist = f["albumArtist"].clean(),
+                        )
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            throw IOException("Bad track list", e)
+        }
+        return tracks
     }
 
     /** Adds [uri], described by [didl], to the end of the queue. */
@@ -369,6 +500,18 @@ object SonosApi {
         if (file.startsWith(FILE_SCHEME)) "S:" + file.removePrefix(FILE_SCHEME).substringBeforeLast('/') else null
 
     private const val FILE_SCHEME = "x-file-cifs:"
+
+    /** The queue's container id. */
+    private const val QUEUE = "Q:0"
+
+    /** Tracks asked for in one Browse call. */
+    private const val BROWSE_PAGE = 100
+
+    /** How far before and after the playing track the queue is read for its album. */
+    private const val QUEUE_REACH = 200
+
+    /** Elements of a track that [parseTracks] reads. */
+    private val TRACK_FIELDS = setOf("title", "creator", "album", "albumArtist", "res", "class")
 
     /** The speaker id in a library album URI: "x-rincon-playlist:<speaker>#<album id>". */
     private val PLAYLIST_SPEAKER = Regex("""^(x-rincon-playlist:)[^#]+#""")

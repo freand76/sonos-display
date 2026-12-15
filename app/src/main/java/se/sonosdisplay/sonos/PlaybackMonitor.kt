@@ -63,6 +63,9 @@ class PlaybackMonitor(
     private var stationUri: String? = null
     private var station: MediaInfo? = null
     private var stationFetchedAt = 0L
+    /** The speaker and track whose source was last read, and whether that was the queue. */
+    private var sourceKey: String? = null
+    private var fromQueue = false
 
     /** Starts polling; does nothing if already started. */
     fun start() {
@@ -161,7 +164,7 @@ class PlaybackMonitor(
         if (state != TransportState.STOPPED && state != TransportState.UNKNOWN) {
             val raw = SonosApi.positionInfo(coordinator.ip)
             if (raw.trackUri.startsWith(GROUP_MEMBER_URI)) throw StaleGroups()
-            track = if (raw.isStream) withStation(raw, coordinator.ip) else raw
+            track = if (raw.isStream) withStation(raw, coordinator.ip) else withSource(raw, coordinator.ip)
         }
         return Triple(member.name, track, state)
     }
@@ -188,6 +191,16 @@ class PlaybackMonitor(
                 .joinToString(" · ").ifEmpty { null },
             artUrl = station?.artUrl,
         )
+    }
+
+    /** Marks whether [track] plays from the queue; the source is read again for each new track or speaker. */
+    private fun withSource(track: Track, ip: String): Track {
+        val key = "$ip ${track.trackUri}"
+        if (sourceKey != key) {
+            fromQueue = SonosApi.mediaInfo(ip).uri?.startsWith(QUEUE_URI) == true
+            sourceKey = key
+        }
+        return track.copy(fromQueue = fromQueue)
     }
 
     /**
@@ -227,5 +240,8 @@ class PlaybackMonitor(
 
         /** Track URI of a group member: "x-rincon:<coordinator UUID>". */
         private const val GROUP_MEMBER_URI = "x-rincon:"
+
+        /** Source URI while the queue plays: "x-rincon-queue:<coordinator UUID>#0". */
+        private const val QUEUE_URI = "x-rincon-queue:"
     }
 }

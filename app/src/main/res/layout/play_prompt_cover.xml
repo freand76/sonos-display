@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The cover in the play prompt, with the play button on it. -->
+<!-- The cover in the play prompt, with the play button and the track list button on it. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="400dp"
     android:layout_height="400dp">
@@ -21,4 +21,16 @@
         android:padding="36dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_play" />
+
+    <ImageButton
+        android:id="@+id/promptTracksButton"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="14dp"
+        android:background="@drawable/bg_tracks_button"
+        android:contentDescription="@string/cd_tracks"
+        android:padding="16dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_tracks" />
 </FrameLayout>
