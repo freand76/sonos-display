@@ -8,9 +8,11 @@ Sonos system.
 
 | Idle | Now playing |
 |---|---|
-| ![Idle screen: an album cover with a glowing clock](docs/screenshots/idle.jpg) | ![Now playing: track details and cover art](docs/screenshots/playing.jpg) |
-| **Tap a cover to play its album** | **Settings** |
-| ![Play prompt: the album cover with a play button](docs/screenshots/play-album.jpg) | ![Settings screen](docs/screenshots/settings.png) |
+| ![Idle screen: an album cover with a glowing clock](docs/screenshots/idle.jpg) | ![Now playing: track details, "track 20 of 24", playback controls and cover art](docs/screenshots/playing.jpg) |
+| **Tap a cover to play its album** | **Choose a track** |
+| ![Play prompt: the album cover with a play button, and the paused track to continue](docs/screenshots/play-album.jpg) | ![The album's tracks over the cover, the playing one marked](docs/screenshots/tracks.jpg) |
+| **Browse all albums** | **Settings** |
+| ![Album grid sorted by artist, with an A–Z strip at the side](docs/screenshots/album-grid.jpg) | ![Settings screen](docs/screenshots/settings.png) |
 
 - **Idle:** a random album cover from your Sonos music library, zoomed to
   fill the screen and darkened, with a glowing 24-hour nixie-style clock
