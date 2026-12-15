@@ -99,8 +99,7 @@ class PlayingTracks(
             fade(panel, false)
             showControls(true)
         } else {
-            panel.animate().cancel()
-            panel.visibility = View.GONE
+            setShown(panel, false)
         }
     }
 
@@ -117,9 +116,7 @@ class PlayingTracks(
         if (animate) {
             fade(button, visible)
         } else {
-            button.animate().cancel()
-            button.alpha = 1f
-            button.visibility = if (visible) View.VISIBLE else View.GONE
+            setShown(button, visible)
         }
     }
 

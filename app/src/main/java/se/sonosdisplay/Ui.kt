@@ -9,17 +9,35 @@ import android.widget.TextView
 /** How long controls, prompts and lists fade in and out. */
 internal const val CONTROLS_FADE_MS = 250L
 
-/** Fades [view] in or out, unless it already is. */
+/**
+ * Fades [view] in or out, unless it already is or is fading that way. A
+ * view faded here is shown or hidden at once with [setShown] only.
+ */
 internal fun fade(view: View, show: Boolean) {
-    if (show == (view.visibility == View.VISIBLE && view.alpha > 0f)) return
+    // While it fades, the direction counts: its look does not yet tell, as
+    // a view just starting to fade in is still invisible.
+    val shown = view.getTag(R.id.fading) as Boolean? ?: (view.visibility == View.VISIBLE && view.alpha > 0f)
+    if (show == shown) return
     view.animate().cancel()
+    view.setTag(R.id.fading, show)
     if (show) {
         if (view.visibility != View.VISIBLE) view.alpha = 0f
         view.visibility = View.VISIBLE
-        view.animate().alpha(1f).setDuration(CONTROLS_FADE_MS)
+        view.animate().alpha(1f).setDuration(CONTROLS_FADE_MS).withEndAction { view.setTag(R.id.fading, null) }
     } else {
-        view.animate().alpha(0f).setDuration(CONTROLS_FADE_MS).withEndAction { view.visibility = View.GONE }
+        view.animate().alpha(0f).setDuration(CONTROLS_FADE_MS).withEndAction {
+            view.visibility = View.GONE
+            view.setTag(R.id.fading, null)
+        }
     }
+}
+
+/** Shows or hides [view] at once, stopping a [fade]. */
+internal fun setShown(view: View, show: Boolean) {
+    view.animate().cancel()
+    view.setTag(R.id.fading, null)
+    view.alpha = 1f
+    view.visibility = if (show) View.VISIBLE else View.GONE
 }
 
 /** Sets [text] on [view] and hides the view when the text is blank. */

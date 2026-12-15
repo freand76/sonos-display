@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="scale_base" type="id" />
+    <!-- Which way a view is fading, while it fades. -->
+    <item name="fading" type="id" />
 </resources>

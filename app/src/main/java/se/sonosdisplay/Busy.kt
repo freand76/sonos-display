@@ -60,7 +60,7 @@ class Busy(private val view: View, private val arc: View, private val handler: H
         handler.removeCallbacks(show)
         spin?.cancel()
         spin = null
-        if (animate) fade(view, false) else view.visibility = View.GONE
+        if (animate) fade(view, false) else setShown(view, false)
     }
 
     private companion object {
