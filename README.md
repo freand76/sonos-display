@@ -95,7 +95,9 @@ Signed APKs are attached to each
 is always at
 [releases/latest](https://github.com/freand76/sonos-display/releases/latest).
 A newer
-release installs over an older one and keeps the settings. Builds of every
+release installs over an older one and keeps the settings. From 1.3.0 on,
+the frame can also update itself from **Settings → Updates** (see
+[Using it](#using-it)). Builds of every
 commit on `main` are under the repository's
 [Actions](https://github.com/freand76/sonos-display/actions) tab.
 
@@ -262,6 +264,15 @@ deleted from a browser.
   address shown there, e.g. `http://192.168.1.10:8080`, in a browser on
   the same network. Changes apply on the frame at once. There is no
   password: anyone on the network can change the settings and play music.
+- **Updates:** **Settings → Updates → Check for update** asks GitHub for
+  the latest release. When it is newer, *Download and install* fetches the
+  APK, checks that it is Sonos Display, newer and signed with the same key,
+  and opens Android's installer, which itself refuses an update not signed
+  with the installed app's key: tap **Install**, then **Open**, and the app
+  starts with the new version and its settings. As Android asks on the
+  frame's screen, updates are not offered in the web settings. The
+  installer needs *Unknown sources* allowed in Android's security settings,
+  as it already is when the app was installed with adb.
 - **Screen edges:** rounded corners and a soft fade along all edges hide
   uneven backlight at the panel's edges; the rounding is adjustable.
 
@@ -281,7 +292,8 @@ deleted from a browser.
 | `AlbumGrid.kt`, `AlbumThumbs.kt` | The grid of all albums, and its covers cached in memory and on disk |
 | `AlbumShelf.kt`, `LetterIndex.kt` | Album order, and the A–Z strip beside the grid |
 | `Busy.kt`, `Ui.kt` | The spinner, and small view helpers |
-| `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings |
+| `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings, and updates |
+| `Updater.kt` | Finds the latest GitHub release, downloads and checks its APK, and opens the installer |
 | `ClockView.kt`, `ScreenMaskView.kt` | The clock in its styles, and the corner/edge mask |
 | `Scaler.kt` | Scales the layouts to the screen size |
 | `web/WebServer.kt`, `assets/web/index.html` | The web settings: a small HTTP server (NanoHTTPD) with a JSON API, and the page it serves |
@@ -330,7 +342,10 @@ Run `make` for the full list.
 - Blur mask filters need software rendering before API 28, so the clock
   view uses a software layer.
 - Android 6 trusts only certificate authorities from 2016; album art served
-  over HTTPS from a newer CA cannot be loaded and is left out.
+  over HTTPS from a newer CA cannot be loaded and is left out. GitHub's
+  release downloads need ISRG Root X1 (Let's Encrypt), which Android added
+  in 7.1, so the app carries that one root (`res/raw/isrg_root_x1.pem`)
+  and trusts it for updates, besides the system's.
 
 ## Troubleshooting
 

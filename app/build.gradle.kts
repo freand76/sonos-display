@@ -60,4 +60,6 @@ dependencies {
     testImplementation(libs.junit)
     // The XML parser Android has built in, for the parsing tests off the device.
     testImplementation(libs.kxml2)
+    // The JSON parser Android has built in, for the update tests off the device.
+    testImplementation(libs.orgjson)
 }

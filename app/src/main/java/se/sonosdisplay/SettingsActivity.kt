@@ -40,6 +40,8 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
     private val worker = Executors.newSingleThreadExecutor()
+    /** Checks for and downloads updates, apart from the room search. */
+    private val updateWorker = Executors.newSingleThreadExecutor()
     private lateinit var mask: ScreenMaskView
     private lateinit var roomStatus: TextView
     private lateinit var roomGroup: RadioGroup
@@ -147,6 +149,7 @@ class SettingsActivity : AppCompatActivity() {
             prefs.webSettings = checked
             updateWebStatus(WifiStatus.read(this))
         }
+        bindUpdates()
 
         bindReboot()
         searchRooms()
@@ -167,6 +170,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         removeBackOverlay()
         worker.shutdownNow()
+        updateWorker.shutdownNow()
         super.onDestroy()
     }
 
@@ -218,6 +222,68 @@ class SettingsActivity : AppCompatActivity() {
     /** Shows the settings screen at the chosen brightness. */
     private fun applyBrightness() {
         window.attributes = window.attributes.apply { screenBrightness = prefs.windowBrightness }
+    }
+
+    /**
+     * The update button: checks GitHub for a newer release, then downloads
+     * and checks it, and opens Android's installer, which asks to confirm.
+     */
+    private fun bindUpdates() {
+        val updater = Updater(this)
+        val status = findViewById<TextView>(R.id.updateStatus)
+        val button = findViewById<Button>(R.id.updateButton)
+        status.text = getString(R.string.update_version, updater.currentVersion)
+        updateWorker.execute { updater.cleanUp() }
+        var found: Release? = null
+        fun later(action: () -> Unit) = runOnUiThread { if (!isDestroyed) action() }
+        fun failed(e: Exception) = later {
+            status.text = getString(R.string.update_failed, e.message ?: e.javaClass.simpleName)
+            button.isEnabled = true
+        }
+        button.setOnClickListener {
+            button.isEnabled = false
+            val release = found
+            if (release == null) {
+                status.setText(R.string.update_checking)
+                updateWorker.execute {
+                    try {
+                        val latest = updater.latest()
+                        later {
+                            button.isEnabled = true
+                            if (Updater.isNewer(latest.version, updater.currentVersion)) {
+                                found = latest
+                                status.text = getString(R.string.update_available, latest.version, updater.currentVersion)
+                                button.text = getString(R.string.update_install, latest.version)
+                            } else {
+                                status.text = getString(R.string.update_latest, updater.currentVersion)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        failed(e)
+                    }
+                }
+            } else {
+                updateWorker.execute {
+                    try {
+                        val apk = updater.download(release) { percent ->
+                            later { status.text = getString(R.string.update_downloading, release.version, percent) }
+                        }
+                        later {
+                            button.isEnabled = true
+                            try {
+                                updater.install(apk)
+                                status.setText(R.string.update_confirm)
+                            } catch (e: Exception) {
+                                // E.g. no installer, or not allowed to open it.
+                                status.text = getString(R.string.update_failed, e.message ?: e.javaClass.simpleName)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        failed(e)
+                    }
+                }
+            }
+        }
     }
 
     /** Off hours switch and its start and end times, in quarter hours. */

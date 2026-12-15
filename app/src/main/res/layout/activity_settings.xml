@@ -121,6 +121,20 @@
                         android:textColor="@color/text_dim"
                         android:textSize="15sp" />
 
+                    <TextView style="@style/SettingsSection" android:text="@string/section_update" />
+
+                    <TextView
+                        android:id="@+id/updateStatus"
+                        style="@style/SettingsText" />
+
+                    <Button
+                        android:id="@+id/updateButton"
+                        style="@style/Widget.AppCompat.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/update_check" />
+
                     <TextView style="@style/SettingsSection" android:text="@string/section_frame" />
 
                     <Button
