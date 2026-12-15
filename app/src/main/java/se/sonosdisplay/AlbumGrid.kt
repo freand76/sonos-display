@@ -81,6 +81,8 @@ class AlbumGrid(
             this.ip = ip
             this.allAlbums = sorted
             showAlbums()
+            // Covers of albums gone from the library are not kept.
+            thumbs.keepOnly(sorted.map { it.artPath })
         }
         // Also when unchanged: covers lost while the speaker was away are fetched again.
         for (album in sorted) thumbs.request(album.artPath, url(album), urgent = false)

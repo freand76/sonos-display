@@ -102,14 +102,19 @@ class AlbumThumbs(cacheDir: File, private val onLoaded: (key: String, bitmap: Bi
         }
     }
 
-    /** The cover from disk when fresh, else from the speaker, saved to disk. */
+    /**
+     * The cover from disk when fresh, else from the speaker, saved to disk.
+     * An old copy on disk still serves while the speaker is away.
+     */
     private fun load(job: Job): Bitmap? {
         val file = File(dir, name(job.key))
-        if (System.currentTimeMillis() - file.lastModified() < DISK_MAX_AGE_MS) {
-            val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
-            BitmapFactory.decodeFile(file.path, opts)?.let { return it }
-        }
-        val full = Bitmaps.download(job.url, SIZE_PX, SIZE_PX) ?: return null
+        if (System.currentTimeMillis() - file.lastModified() < DISK_MAX_AGE_MS) decode(file)?.let { return it }
+        val full = try {
+            Bitmaps.download(job.url, SIZE_PX, SIZE_PX)
+        } catch (e: IOException) {
+            decode(file)?.let { return it }
+            throw e
+        } ?: return null
         val thumb = square(full)
         if (full !== thumb) full.recycle()
         try {
@@ -120,6 +125,22 @@ class AlbumThumbs(cacheDir: File, private val onLoaded: (key: String, bitmap: Bi
             Log.i(TAG, "cover not saved: ${e.message}")
         }
         return thumb
+    }
+
+    private fun decode(file: File): Bitmap? {
+        if (!file.isFile) return null
+        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+        return BitmapFactory.decodeFile(file.path, opts)
+    }
+
+    /** Deletes, in the background, the covers on disk of albums other than those of [keys]. */
+    fun keepOnly(keys: Collection<String>) {
+        val names = keys.mapTo(HashSet()) { name(it) }
+        Thread({
+            val gone = dir.listFiles { f -> f.name !in names && !f.name.endsWith(".tmp") }.orEmpty()
+            for (file in gone) file.delete()
+            if (gone.isNotEmpty()) Log.i(TAG, "${gone.size} covers of removed albums deleted")
+        }, "thumbs-prune").apply { isDaemon = true }.start()
     }
 
     /** [src] cropped to its centre square and scaled to [SIZE_PX]. */
