@@ -37,3 +37,6 @@ build/
 
 # Local helper scripts, not part of the project
 /tools/
+
+# Private notes for Claude Code
+CLAUDE.local.md

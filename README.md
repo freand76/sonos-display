@@ -125,6 +125,8 @@ The targets that install the app (`sideload`, `run`, `frame-run`,
 The Makefile uses `$HOME/Android/Sdk/platform-tools/adb`; override with
 `make ... SDK_ROOT=/path/to/Android/Sdk` or `ADB_BIN=adb`.
 
+Working on it with an AI agent? Point it at [AGENTS.md](AGENTS.md).
+
 ## Installing on a photo frame
 
 ### 1. Connect to the frame with adb
