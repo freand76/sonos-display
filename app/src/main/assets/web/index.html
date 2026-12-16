@@ -76,6 +76,8 @@
   #collectionEntries h3 { color: var(--text2); font-size: 15px; font-weight: 500; margin: 20px 0 0; }
   .link-row { margin: 14px 0; }
   #linkPreview { margin-bottom: 6px; }
+  /* Elements with their own display stay hidden when marked so. */
+  [hidden] { display: none !important; }
   .preview-head { display: grid; grid-template-columns: 160px 1fr; gap: 18px; align-items: start; }
   .preview-title { font-size: 20px; }
   .preview-sub { color: var(--text2); margin: 2px 0 14px; }
@@ -134,12 +136,16 @@
 
   <section>
     <h2>Clock</h2>
+    <label>Show</label>
     <label class="check"><input type="checkbox" id="showClock"> When idle</label>
     <label class="check"><input type="checkbox" id="clockWhilePlaying"> On now playing</label>
+    <label>Size when idle</label>
     <div class="row">
       <label class="check"><input type="radio" name="clockInCorner" value="false"> Large, in the middle</label>
       <label class="check"><input type="radio" name="clockInCorner" value="true"> Small, bottom left</label>
     </div>
+    <p class="hint">On now playing the clock is always small, bottom left.</p>
+    <label>Type</label>
     <div class="row">
       <label class="check"><input type="radio" name="clockStyle" value="0"> Nixie</label>
       <label class="check"><input type="radio" name="clockStyle" value="1"> Thin</label>
@@ -147,7 +153,6 @@
       <label class="check"><input type="radio" name="clockStyle" value="3"> Flip</label>
       <label class="check"><input type="radio" name="clockStyle" value="4"> Plain</label>
     </div>
-    <p class="hint">On now playing the clock is always small, bottom left.</p>
   </section>
 
   <section>
@@ -251,12 +256,32 @@ const $ = (id) => document.getElementById(id);
 let settings = {};
 
 /** Calls the frame's API and returns the JSON answer; throws with the error message. */
-async function api(path, options) {
-  const res = await fetch(path, options);
+async function api(path, options, timeoutMs = API_TIMEOUT_MS) {
+  // Gives up on a frame that does not answer, so the page never waits for good.
+  const abort = new AbortController();
+  const timer = timeoutMs > 0 ? setTimeout(() => abort.abort(), timeoutMs) : 0;
+  let res;
+  try {
+    res = await fetch(path, { ...options, signal: abort.signal });
+  } catch (e) {
+    // No answer: unlike an error answer, the frame may still have done it.
+    const err = new Error(e.name === "AbortError" ? "the frame did not answer" : "the frame cannot be reached");
+    err.noAnswer = true;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || res.statusText);
   return body;
 }
+
+/** How long a request to the frame may take; adding an album takes a few seconds. */
+const API_TIMEOUT_MS = 30000;
+/** How long adding an album may take: My Sonos is read and its cover saved first. */
+const ADD_TIMEOUT_MS = 120000;
+/** How long reading My Sonos may take: each new favorite's cover is saved first. */
+const SYNC_TIMEOUT_MS = 180000;
 
 /** Shows a short message at the bottom of the page. */
 function toast(text) {
@@ -427,7 +452,7 @@ async function upload(files) {
     const form = new FormData();
     form.append("file", list[i]);
     try {
-      await api("/api/covers", { method: "POST", body: form });
+      await api("/api/covers", { method: "POST", body: form }, 0); // large photos on a slow network
     } catch (e) {
       toast(list[i].name + ": " + e.message);
     }
@@ -522,7 +547,7 @@ function albumCard(cover, title, sub) {
 async function loadCollection(sync) {
   if (sync && !collectionRead) $("collectionInfo").textContent = "Reading My Sonos…";
   try {
-    entries = (await api("/api/collection" + (sync ? "?sync=1" : ""))).entries;
+    entries = (await api("/api/collection" + (sync ? "?sync=1" : ""), undefined, SYNC_TIMEOUT_MS)).entries;
     collectionRead = true;
   } catch (e) {
     $("collectionInfo").textContent = "Cannot read the collection: " + e.message;
@@ -591,21 +616,45 @@ async function lookUpLink() {
   }
 }
 
+/** The album or playlist in a Spotify link, named as the frame names it, e.g. "album:2fenSS68JI1h4Fo296JfGr"; null for other text. */
+function spotifyKey(link) {
+  const m = link.match(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?|spotify:)(album|playlist)[\/:]([A-Za-z0-9]+)/);
+  return m ? m[1] + ":" + m[2] : null;
+}
+
 /** Adds the pasted link to My Sonos and the collection. */
 async function addLink() {
+  const link = $("linkInput").value.trim();
   $("linkAdd").disabled = true;
   $("linkAdd").textContent = "Adding…";
+  let added;
   try {
-    const entry = await api("/api/collection", { method: "POST", body: JSON.stringify({ link: $("linkInput").value.trim() }) });
-    toast("Added " + entry.title);
-    $("linkInput").value = "";
-    $("linkPreview").hidden = true;
-    await loadCollection(false);
+    added = (await api("/api/collection", { method: "POST", body: JSON.stringify({ link }) }, ADD_TIMEOUT_MS)).title;
   } catch (e) {
-    $("linkAdd").disabled = false;
-    $("linkAdd").textContent = "Add to My Sonos";
-    $("linkHint").textContent = "Not added: " + e.message;
+    // Without an answer the frame may still have added it: the collection tells.
+    const key = e.noAnswer && spotifyKey(link);
+    let found;
+    if (key) {
+      $("linkHint").textContent = "Checking My Sonos…";
+      await loadCollection(true);
+      found = entries.find((x) => x.spotify === key);
+    }
+    if (!found) {
+      $("linkAdd").disabled = false;
+      $("linkAdd").textContent = "Add to My Sonos";
+      $("linkHint").textContent = "Not added: " + e.message;
+      return;
+    }
+    added = found.title;
   }
+  toast("Added " + added);
+  $("linkInput").value = "";
+  $("linkPreview").hidden = true;
+  $("linkArt").innerHTML = "";
+  $("linkHint").textContent = "";
+  $("linkAdd").disabled = false;
+  $("linkAdd").textContent = "Add to My Sonos";
+  await loadCollection(false);
 }
 
 /** Removes a favorite from My Sonos and the collection. */

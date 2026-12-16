@@ -23,7 +23,7 @@ class AlbumCollectionTest {
             LibraryAlbum(
                 id = "p1", title = "Summer", artist = null, artPath = "collection:p1:7",
                 uri = "x-rincon-cpcontainer:playlist", kind = AlbumKind.PLAYLIST, meta = "<DIDL-Lite/>",
-                coverFile = File(dir, "p1.jpg").path, sourceId = "FV:2/17",
+                coverFile = File(dir, "p1.jpg").path, sourceId = "FV:2/17", coverPending = true,
             ),
         )
         assertEquals(entries, AlbumCollection.fromJson(AlbumCollection.toJson(entries), dir))

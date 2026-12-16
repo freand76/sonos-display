@@ -30,6 +30,7 @@ class IdleCovers(
     private var library: List<LibraryAlbum> = emptyList()
     private var libraryIp: String? = null
     private var libraryLoadedAt = 0L
+    private var libraryTriedAt = 0L
     private val missingArt = HashSet<String>()
     private var lastPick: String? = null
 
@@ -145,8 +146,11 @@ class IdleCovers(
 
     /** Reads the library's album list when it is missing or older than six hours. */
     private fun ensureLibrary() {
-        val fresh = SystemClock.elapsedRealtime() - libraryLoadedAt < LIBRARY_MAX_AGE_MS
-        if (library.isNotEmpty() && fresh) return
+        val now = SystemClock.elapsedRealtime()
+        if (library.isNotEmpty() && now - libraryLoadedAt < LIBRARY_MAX_AGE_MS) return
+        // An empty or unreachable library, as on frames without one, is not asked again at every cover.
+        if (library.isEmpty() && libraryTriedAt != 0L && now - libraryTriedAt < EMPTY_RETRY_MS) return
+        libraryTriedAt = now
         for (ip in speakerIps()) {
             try {
                 library = SonosApi.libraryAlbums(ip)
@@ -168,6 +172,7 @@ class IdleCovers(
     companion object {
         private const val TAG = "IdleCovers"
         private const val LIBRARY_MAX_AGE_MS = 6 * 60 * 60 * 1000L // re-read the library after this
+        private const val EMPTY_RETRY_MS = 5 * 60 * 1000L // ask again for an empty or unreachable library after this
         /** File extensions of cover folder images. */
         val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
 

@@ -43,6 +43,8 @@ enum class AlbumKind { ALBUM, PLAYLIST, RADIO }
  * @property coverFile for a collection entry, its cover saved on the frame.
  * @property sourceId for a collection entry, its favorite in My Sonos,
  *   e.g. "FV:2/16".
+ * @property coverPending for a collection entry, true while its cover is a
+ *   card with the title, as its art could not be read yet.
  */
 data class LibraryAlbum(
     val id: String,
@@ -54,6 +56,7 @@ data class LibraryAlbum(
     val meta: String? = null,
     val coverFile: String? = null,
     val sourceId: String? = null,
+    val coverPending: Boolean = false,
 ) {
     /** True for an entry of the frame's collection, not of the music library. */
     val inCollection: Boolean get() = meta != null

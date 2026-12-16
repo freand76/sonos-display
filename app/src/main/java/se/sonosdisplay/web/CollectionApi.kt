@@ -74,4 +74,6 @@ internal class CollectionApi(private val collection: AlbumCollection, private va
         .put("kind", e.kind.name)
         // Changes with the cover, so the browser does not keep an old one.
         .put("cover", "/api/collection/cover/${e.id}?v=${e.artPath.hashCode()}")
+        // Lets the page find a Spotify album or playlist it added.
+        .put("spotify", ShareLink.fromUri(e.uri)?.key ?: JSONObject.NULL)
 }

@@ -47,6 +47,9 @@
     <string name="upside_down">Upside down</string>
     <string name="idle_darken">Darken covers %1$s</string>
     <string name="section_clock">Clock</string>
+    <string name="clock_show">Show</string>
+    <string name="clock_size">Size when idle</string>
+    <string name="clock_type">Type</string>
     <string name="show_clock">When idle</string>
     <string name="clock_large">Large, in the middle</string>
     <string name="clock_corner">Small, bottom left</string>

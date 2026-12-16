@@ -14,6 +14,9 @@ import java.net.URLEncoder
  * @property spotifyId the id in the link.
  */
 data class ShareLink(val kind: AlbumKind, val spotifyId: String) {
+    /** A short name for it, the same for every link to it, e.g. "album:2fenSS68JI1h4Fo296JfGr". */
+    val key: String get() = (if (kind == AlbumKind.ALBUM) "album:" else "playlist:") + spotifyId
+
 
     private val type get() = if (kind == AlbumKind.ALBUM) "album" else "playlist"
 
@@ -52,12 +55,24 @@ data class ShareLink(val kind: AlbumKind, val spotifyId: String) {
 
         private val WEB_LINK = Regex("""open\.spotify\.com/(?:intl-[\w-]+/)?(album|playlist)/([A-Za-z0-9]+)""")
         private val APP_LINK = Regex("""spotify:(album|playlist):([A-Za-z0-9]+)""")
+        /** A Spotify album or playlist in a Sonos URI, also an old "spotify:user:…:playlist:…" one. */
+        private val IN_URI = Regex("""spotify%3a(?:user%3a[^%]+%3a)?(album|playlist)%3a([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
         private val ACCOUNT = Regex("""sid=$SPOTIFY(?:&|&amp;)flags=\d+(?:&|&amp;)sn=(\d+)""")
 
         /** The album or playlist in [text], a share link or "spotify:album:…"; null for anything else. */
         fun parse(text: String): ShareLink? {
             val m = WEB_LINK.find(text) ?: APP_LINK.find(text) ?: return null
             val kind = if (m.groupValues[1] == "album") AlbumKind.ALBUM else AlbumKind.PLAYLIST
+            return ShareLink(kind, m.groupValues[2])
+        }
+
+        /**
+         * The Spotify album or playlist a Sonos URI plays, whatever its flags
+         * and account; null for other URIs.
+         */
+        fun fromUri(uri: String): ShareLink? {
+            val m = IN_URI.find(uri) ?: return null
+            val kind = if (m.groupValues[1].equals("album", ignoreCase = true)) AlbumKind.ALBUM else AlbumKind.PLAYLIST
             return ShareLink(kind, m.groupValues[2])
         }
 

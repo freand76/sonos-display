@@ -54,4 +54,21 @@ class ShareLinkTest {
         assertEquals("Simon & Garfunkel" to "https://i.example/l.jpg", ShareLink.parsePage(page))
         assertEquals(null to null, ShareLink.parsePage("<html></html>"))
     }
+
+    @Test
+    fun theSameAlbumIsFoundInUrisWithOtherFlags() {
+        val link = ShareLink(AlbumKind.ALBUM, "2fenSS68JI1h4Fo296JfGr")
+        assertEquals(link, ShareLink.fromUri(link.uri(7)))
+        assertEquals(link, ShareLink.fromUri("x-rincon-cpcontainer:1004206cspotify%3Aalbum%3A2fenSS68JI1h4Fo296JfGr?sid=9&flags=8232&sn=3"))
+        assertEquals("album:2fenSS68JI1h4Fo296JfGr", link.key)
+    }
+
+    @Test
+    fun oldPlaylistUrisAndOtherServicesAreKnown() {
+        assertEquals(
+            ShareLink(AlbumKind.PLAYLIST, "37i9dQZF1DXcBWIGoYBM5M"),
+            ShareLink.fromUri("x-rincon-cpcontainer:10062a6cspotify%3auser%3aspotify%3aplaylist%3a37i9dQZF1DXcBWIGoYBM5M?sid=9&flags=10860&sn=7"),
+        )
+        assertNull(ShareLink.fromUri("x-sonosapi-stream:s1234?sid=254&flags=32&sn=1"))
+    }
 }

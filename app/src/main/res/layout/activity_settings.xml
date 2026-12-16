@@ -283,6 +283,11 @@
 
                     <TextView style="@style/SettingsSection" android:text="@string/section_clock" />
 
+                    <TextView
+                        style="@style/SettingsText"
+                        android:layout_marginTop="0dp"
+                        android:text="@string/clock_show" />
+
                     <CheckBox
                         android:id="@+id/showClock"
                         android:layout_width="wrap_content"
@@ -302,6 +307,11 @@
                         android:text="@string/clock_while_playing"
                         android:textColor="@color/text_primary"
                         android:textSize="20sp" />
+
+                    <TextView
+                        style="@style/SettingsText"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/clock_size" />
 
                     <RadioGroup
                         android:id="@+id/clockSizeGroup"
@@ -330,6 +340,17 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
                     </RadioGroup>
+
+                    <TextView
+                        style="@style/SettingsText"
+                        android:text="@string/clock_hint"
+                        android:textColor="@color/text_dim"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        style="@style/SettingsText"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/clock_type" />
 
                     <RadioGroup
                         android:id="@+id/clockStyleGroup"
@@ -391,12 +412,6 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
                     </RadioGroup>
-
-                    <TextView
-                        style="@style/SettingsText"
-                        android:text="@string/clock_hint"
-                        android:textColor="@color/text_dim"
-                        android:textSize="15sp" />
 
                     <TextView style="@style/SettingsSection" android:text="@string/section_display" />
 

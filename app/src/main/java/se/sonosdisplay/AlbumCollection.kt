@@ -69,7 +69,8 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
             lastSync = SystemClock.elapsedRealtime()
             val known = entries().associateBy { it.uri }
             val next = choices.distinctBy { it.uri }.map { c ->
-                known[c.uri]?.let { updated(it, c) } ?: newEntry(ip, c)
+                known[c.uri]?.let { old -> if (old.coverPending) retryCover(ip, updated(old, c), c) else updated(old, c) }
+                    ?: newEntry(ip, c)
             }
             val kept = next.map { it.id }.toSet()
             for (gone in entries().filter { it.id !in kept }) gone.coverFile?.let { File(it).delete() }
@@ -115,12 +116,14 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
     fun addLink(ip: String, ips: List<String>, link: ShareLink): LibraryAlbum {
         val info = describe(link)
         val account = spotifyAccount(ips)
-        val uri = link.uri(account)
-        entries().firstOrNull { it.uri == uri }?.let { return it }
-        val id = SonosApi.addFavorite(ip, info.title, info.artist, info.cover, uri, link.meta(info.title))
+        // Up to date first, so what was added in the Sonos app is not added twice.
+        sync(ip, now = true)
+        // By the Spotify id: the speakers may keep other flags than the frame's.
+        entries().firstOrNull { ShareLink.fromUri(it.uri) == link }?.let { return it }
+        val id = SonosApi.addFavorite(ip, info.title, info.artist, info.cover, link.uri(account), link.meta(info.title))
         Log.i(TAG, "added ${info.title} to My Sonos as $id")
         sync(ip, now = true)
-        return entries().firstOrNull { it.uri == uri } ?: throw IOException("the speakers did not keep it")
+        return entries().firstOrNull { ShareLink.fromUri(it.uri) == link } ?: throw IOException("the speakers did not keep it")
     }
 
     /** Removes entry [id] from My Sonos, through the speaker at [ip]. */
@@ -149,12 +152,11 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
         sourceId = c.id,
     )
 
-    /** A new entry for [c], with its cover saved. */
+    /** A new entry for [c], with its cover saved; a card with its title until the art can be read. */
     private fun newEntry(ip: String, c: SonosChoice): LibraryAlbum {
         val key = keyOf(c.uri)
-        covers.mkdirs()
-        val coverFile = File(covers, "$key.jpg")
-        coverFile.outputStream().use { makeCover(ip, c).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        val art = makeCover(ip, c)
+        val coverFile = saveCover(key, art ?: card(c.title))
         return LibraryAlbum(
             id = key,
             title = c.title,
@@ -164,8 +166,24 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
             kind = c.kind,
             meta = c.meta,
             coverFile = coverFile.path,
-                sourceId = c.id,
+            sourceId = c.id,
+            coverPending = art == null,
         )
+    }
+
+    /** [entry], whose art could not be read before, with its art if it can be read now. */
+    private fun retryCover(ip: String, entry: LibraryAlbum, c: SonosChoice): LibraryAlbum {
+        val art = makeCover(ip, c) ?: return entry
+        val coverFile = saveCover(entry.id, art)
+        return entry.copy(artPath = "$COVER_KEY${entry.id}:${coverFile.lastModified()}", coverPending = false)
+    }
+
+    /** Saves [bitmap] as the cover of entry [key]. */
+    private fun saveCover(key: String, bitmap: Bitmap): File {
+        covers.mkdirs()
+        val coverFile = File(covers, "$key.jpg")
+        coverFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        return coverFile
     }
 
     /**
@@ -203,15 +221,12 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
         emptyList()
     }
 
-    /**
-     * A square cover for [choice]: its art, or a plain card with the title
-     * when no art can be read.
-     */
-    private fun makeCover(ip: String, choice: SonosChoice): Bitmap {
+    /** A square cover for [choice] from its art; null when no art can be read. */
+    private fun makeCover(ip: String, choice: SonosChoice): Bitmap? {
         // The speaker serves the art of service items it can play.
         val viaSpeaker = "http://$ip:${SonosApi.PORT}/getaa?s=1&u=" + URLEncoder.encode(choice.uri, "UTF-8")
         val art = choice.artUrls.firstNotNullOfOrNull { load(ip, it) } ?: tryLoad(viaSpeaker)
-        return art?.let { square(it) } ?: card(choice.title)
+        return art?.let { square(it) }
     }
 
     /** The art at [url], a path on the speaker at [ip] or a web address; null when it cannot be read. */
@@ -292,6 +307,7 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
                         .put("uri", e.uri)
                         .put("meta", e.meta)
                         .put("source", e.sourceId ?: JSONObject.NULL)
+                        .put("coverPending", e.coverPending)
                         .put("cover", e.artPath),
                 )
             }
@@ -316,6 +332,7 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
                     meta = o.optString("meta"),
                     coverFile = File(coversDir, "$key.jpg").path,
                     sourceId = o.optString("source").takeUnless { o.isNull("source") || it.isEmpty() },
+                    coverPending = o.optBoolean("coverPending"),
                 )
             }
             return out
