@@ -122,7 +122,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private var idleLoading = false
     /**
      * Idle covers loaded ahead, one for each swipe direction (-1 left, 1
-     * right), so swipes either way show a cover at once.
+     * right), so swipes either way show a cover at once. With folder
+     * images on the idle screen, swipes bring album covers and key 0
+     * holds the next folder image; see [aheadKeys].
      */
     private val nextCovers = HashMap<Int, IdleCover>()
     /** Set while a change waits for the cover being loaded: how it should come in. */
@@ -181,6 +183,28 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 !albumGrid.isShown && !dragging && !gridDragging
             if (idleShown || !hasIdleCover) loadIdleCover()
             handler.postDelayed(this, prefs.idleIntervalMin * 60_000L)
+        }
+    }
+
+    /**
+     * True while the idle screen shows an album cover swiped in over the
+     * cover folder's images, which [backToPhotos] puts away again.
+     */
+    private var albumOverPhotos = false
+
+    /**
+     * Brings the folder images back [Prefs.pauseGraceSec] seconds after an
+     * album cover was swiped in over them and nothing was played or touched.
+     */
+    private val backToPhotos = object : Runnable {
+        override fun run() {
+            if (!albumOverPhotos || mode != Mode.IDLE || browsing || playingCoverShown) return
+            if (playPrompt.isShown || albumGrid.isShown || dragging || gridDragging || offHoursDark) {
+                handler.postDelayed(this, prefs.pauseGraceSec * 1000L)
+                return
+            }
+            restartIdleInterval()
+            loadIdleCover()
         }
     }
 
@@ -268,6 +292,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         busy.reset()
         handler.removeCallbacks(idleTick)
         handler.removeCallbacks(offHoursTick)
+        handler.removeCallbacks(backToPhotos)
         super.onStop()
     }
 
@@ -308,6 +333,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         playingTracks.touched()
         playPrompt.touched()
+        scheduleBackToPhotos()
         if (browsing) {
             handler.removeCallbacks(endBrowse)
             handler.postDelayed(endBrowse, BROWSE_MS)
@@ -707,6 +733,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 val album = cover?.album ?: return@runOnUiThread
                 shownAlbum = album
                 shownCover = cover.bitmap
+                noteAlbumOverPhotos(true)
                 crossfadeIdle(cover.bitmap)
                 playPrompt.setAlbum(album, cover.bitmap)
             }
@@ -970,7 +997,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private fun loadIdleCover(onEnd: (() -> Unit)? = null, slide: Int = 0) {
         onEnd?.let { idleWaiters += it }
         // The cover for this direction, else the other one.
-        val ready = nextCovers.remove(slide) ?: nextCovers.keys.firstOrNull()?.let { nextCovers.remove(it) }
+        val ready = nextCovers.remove(slide) ?: nextCovers.keys.firstOrNull { sameKind(it, slide) }?.let { nextCovers.remove(it) }
         if (ready != null) {
             showIdleCover(ready, slide)
             endIdleWaiters()
@@ -981,15 +1008,30 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
     }
 
-    /** Loads idle covers in the background until one is ready for each swipe direction. */
+    /**
+     * Keys of the covers loaded ahead: the swipe directions, and with folder
+     * images on the idle screen also 0, the next image, as swipes there
+     * bring album covers to play instead.
+     */
+    private fun aheadKeys(): List<Int> = if (prefs.useCoverFolder) listOf(0) + SIDES else SIDES
+
+    /** True when the covers loaded ahead for keys [a] and [b] are of the same kind. */
+    private fun sameKind(a: Int, b: Int) = !prefs.useCoverFolder || (a == 0) == (b == 0)
+
+    /** Loads idle covers in the background until one is ready for each key in [aheadKeys]. */
     private fun preloadIdleCover() {
         if (idleLoading) return
-        val side = if (showWhenLoaded != null) 0 else SIDES.firstOrNull { it !in nextCovers } ?: return
+        val side = showWhenLoaded ?: aheadKeys().firstOrNull { it !in nextCovers } ?: return
+        val album = prefs.useCoverFolder && side != 0
         idleLoading = true
         val metrics = resources.displayMetrics
         idleWorker.execute {
             val cover = try {
-                idleCovers.next(metrics.widthPixels, metrics.heightPixels)
+                if (album) {
+                    idleCovers.nextAlbum(metrics.widthPixels, metrics.heightPixels)
+                } else {
+                    idleCovers.next(metrics.widthPixels, metrics.heightPixels)
+                }
             } catch (e: Throwable) {
                 Log.w(TAG, "idle cover failed", e)
                 null
@@ -1205,7 +1247,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val out = dragOut ?: return
         val width = idleLayer.width.toFloat()
         val side = if (x < 0) -1 else 1
-        val key = if (side in nextCovers) side else nextCovers.keys.firstOrNull()
+        val key = if (side in nextCovers) side else nextCovers.keys.firstOrNull { sameKind(it, side) }
         if (key != dragKey) {
             dragKey = key
             idleBack.setImageBitmap(key?.let { nextCovers[it]?.bitmap })
@@ -1286,6 +1328,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         playingCoverShown = false
         shownAlbum = cover.album
         shownCover = cover.bitmap
+        noteAlbumOverPhotos(key != 0)
         restartIdleInterval()
         preloadIdleCover()
     }
@@ -1294,7 +1337,23 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private fun showIdleCover(cover: IdleCover, slide: Int) {
         shownAlbum = cover.album
         shownCover = cover.bitmap
+        noteAlbumOverPhotos(slide != 0)
         if (slide != 0 && hasIdleCover) slideIdle(cover.bitmap, slide) else crossfadeIdle(cover.bitmap)
+    }
+
+    /**
+     * Notes whether the idle cover just shown is an album [swiped] in over
+     * the cover folder's images, and starts the wait to bring them back.
+     */
+    private fun noteAlbumOverPhotos(swiped: Boolean) {
+        albumOverPhotos = swiped && prefs.useCoverFolder && shownAlbum != null
+        scheduleBackToPhotos()
+    }
+
+    /** Starts the wait in [backToPhotos] over while an album cover is shown over the folder images. */
+    private fun scheduleBackToPhotos() {
+        handler.removeCallbacks(backToPhotos)
+        if (albumOverPhotos) handler.postDelayed(backToPhotos, prefs.pauseGraceSec * 1000L)
     }
 
     private fun endIdleWaiters() {

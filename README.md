@@ -26,8 +26,11 @@ Sonos system.
   from; the cover follows the finger. A letter strip down the side of the
   grid jumps to the artists of a letter, and tapping an artist's name in
   the play prompt or on the now-playing screen shows only their albums.
-  Optionally the covers come from a folder of images instead (for
-  example an SD card).
+  Optionally the idle screen shows your own photos from a folder
+  instead (for example an SD card), changing at the same interval; a
+  sideways drag then brings in a random album cover to play, and the
+  photos return when nothing is played or touched for the pause grace
+  period.
 - **Now playing:** while the selected room plays, its cover art, title,
   artist, album and progress. Radio shows the station logo, the station and
   programme, and the current song when the station sends it. Albums from
@@ -233,8 +236,12 @@ make push-covers COVERS=/path/to/images   # copies to /sdcard/SonosDisplay/cover
 ```
 
 The folder path can be changed in settings (e.g. to an SD card). An empty
-or unreadable folder falls back to the library. With the web settings on,
-images can also be uploaded and deleted from a browser.
+or unreadable folder falls back to the library. The images are shown as
+a slideshow; dragging sideways brings in a random album cover to play
+instead (the photos return after the "Back to idle after pause" time
+without a touch), and up or down the album grid, as with library
+covers. With the web settings on, images can also be uploaded and
+deleted from a browser.
 
 ## Using it
 
