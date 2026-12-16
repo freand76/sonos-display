@@ -85,6 +85,8 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
     private fun page(): Response {
         val html = context.assets.open("web/index.html").use { it.readBytes() }
         return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html.inputStream(), html.size.toLong())
+            // An update changes the page: browsers must not keep showing an old one.
+            .apply { addHeader("Cache-Control", "no-cache") }
     }
 
     /** The request body as text, whatever its content type; at most 64 kB. */
