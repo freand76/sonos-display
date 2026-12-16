@@ -58,7 +58,9 @@ Sonos system.
 - **Settings** on the frame itself: room, Wi-Fi, idle cover source and
   interval, how much the covers are darkened, the clock on or off, pause
   grace period, playback controls, corner rounding, orientation (landscape
-  or portrait, optionally upside down), brightness and off hours.
+  or portrait, optionally upside down), brightness and off hours, and
+  a button that restarts the frame (on frames that give apps root;
+  also in the web settings).
 - **Web settings:** optionally, the same settings in a browser on any
   phone or computer on the network, with a live preview of the screen and
   upload of idle cover images. Off by default.

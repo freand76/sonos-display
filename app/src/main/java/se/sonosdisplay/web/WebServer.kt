@@ -12,6 +12,7 @@ import org.json.JSONObject
 import se.sonosdisplay.Bitmaps
 import se.sonosdisplay.IdleCovers
 import se.sonosdisplay.Prefs
+import se.sonosdisplay.Reboot
 import se.sonosdisplay.WifiStatus
 import se.sonosdisplay.sonos.Room
 import se.sonosdisplay.sonos.RoomFinder
@@ -32,6 +33,7 @@ import java.io.IOException
  * | `GET /api/screen.jpg` | a picture of the screen |
  * | `GET /api/covers`, `POST /api/covers` | the cover folder's images; a POST uploads one in the form field "file" |
  * | `GET /api/covers/<name>[?thumb]`, `DELETE /api/covers/<name>` | one cover image |
+ * | `POST /api/reboot` | restarts the frame right after answering; an error when it has no root access |
  */
 class WebServer private constructor(private val context: Context) : NanoHTTPD(PORT) {
 
@@ -74,6 +76,7 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
             path == "/api/covers" && s.method == Method.POST -> upload(s)
             path.startsWith(COVERS) && s.method == Method.GET -> cover(path.removePrefix(COVERS), "thumb" in s.parameters)
             path.startsWith(COVERS) && s.method == Method.DELETE -> deleteCover(path.removePrefix(COVERS))
+            path == "/api/reboot" && s.method == Method.POST -> reboot()
             else -> error(Response.Status.NOT_FOUND, "Not found")
         }
     }
@@ -191,6 +194,16 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
         PackageManager.PERMISSION_GRANTED
 
     /** A JSON response. */
+    /** Restarts the frame a moment after the answer is sent, when su gives root access. */
+    private fun reboot(): Response {
+        if (!Reboot.canRoot()) return error(Response.Status.INTERNAL_ERROR, "the frame gives no root access")
+        Thread {
+            Thread.sleep(REBOOT_DELAY_MS)
+            Reboot.now()
+        }.start()
+        return json(JSONObject().put("rebooting", true))
+    }
+
     private fun json(body: JSONObject): Response =
         newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", body.toString())
             .apply { addHeader("Cache-Control", "no-store") }
@@ -204,6 +217,7 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
         /** The port the page is served on. */
         const val PORT = 8080
         private const val COVERS = "/api/covers/"
+        private const val REBOOT_DELAY_MS = 500L // lets the reboot answer reach the browser first
         private const val THUMB_PX = 240 // cover thumbnail size
         private const val MAX_BODY_BYTES = 64 * 1024 // largest settings request
         private const val MAX_UPLOAD_BYTES = 20L * 1024 * 1024 // largest uploaded image

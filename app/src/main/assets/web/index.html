@@ -135,6 +135,12 @@
     <p class="hint">Music that plays is still shown. Tap the black screen to lift it for 30 seconds.</p>
   </section>
 
+  <section>
+    <h2>Frame</h2>
+    <button id="reboot">Restart the frame</button>
+    <p class="hint" id="rebootStatus">Restarts the whole frame at once; Sonos Display starts again by itself.</p>
+  </section>
+
   <footer id="footer"></footer>
 </main>
 <div id="toast"></div>
@@ -222,6 +228,19 @@ function bindForm() {
   document.querySelectorAll("input[name=playControls]").forEach((r) =>
     r.addEventListener("change", () => save({ playControls: Number(r.value) })));
   $("coverFolder").addEventListener("change", () => save({ coverFolder: $("coverFolder").value }).then(loadCovers));
+  $("reboot").addEventListener("click", reboot);
+}
+
+/** Restarts the frame. */
+async function reboot() {
+  $("reboot").disabled = true;
+  try {
+    await api("/api/reboot", { method: "POST" });
+    $("rebootStatus").textContent = "Restarting… the page answers again in about a minute.";
+  } catch (e) {
+    $("reboot").disabled = false;
+    $("rebootStatus").textContent = "Could not restart: " + e.message + ". Unplug the frame instead.";
+  }
 }
 
 /** Searches for rooms and lists them; choosing one follows it. */

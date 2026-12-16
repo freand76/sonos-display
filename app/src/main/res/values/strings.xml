@@ -70,6 +70,11 @@
     <string name="play">Play</string>
     <string name="cancel">Cancel</string>
     <string name="section_web">Web settings</string>
+    <string name="section_frame">Frame</string>
+    <string name="reboot">Restart the frame</string>
+    <string name="reboot_hint">Restarts the whole frame; Sonos Display starts again by itself.</string>
+    <string name="rebooting">Restarting…</string>
+    <string name="reboot_failed">Could not restart: the frame gives no root access. Unplug it instead.</string>
     <string name="web_settings">Change settings from a browser</string>
     <string name="web_off">Off. When on, anyone on this network can change the settings and play music.</string>
     <string name="web_on">Open %1$s in a browser on the same network.</string>

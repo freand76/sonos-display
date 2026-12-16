@@ -137,6 +137,7 @@ class SettingsActivity : AppCompatActivity() {
             updateWebStatus(WifiStatus.read(this))
         }
 
+        bindReboot()
         searchRooms()
     }
 
@@ -177,6 +178,28 @@ class SettingsActivity : AppCompatActivity() {
                 width = LinearLayout.LayoutParams.MATCH_PARENT
                 weight = 0f
                 marginEnd = 0
+            }
+        }
+    }
+
+    /**
+     * The restart button: restarts the frame as root at once, without the
+     * confirmation of the power button's menu. Frames that give apps no
+     * root access say so.
+     */
+    private fun bindReboot() {
+        val button = findViewById<Button>(R.id.rebootButton)
+        val status = findViewById<TextView>(R.id.rebootStatus)
+        button.setOnClickListener {
+            button.isEnabled = false
+            status.setText(R.string.rebooting)
+            worker.execute {
+                val ok = Reboot.now()
+                runOnUiThread {
+                    if (isDestroyed || ok) return@runOnUiThread
+                    button.isEnabled = true
+                    status.setText(R.string.reboot_failed)
+                }
             }
         }
     }

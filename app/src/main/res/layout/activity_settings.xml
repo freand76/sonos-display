@@ -120,6 +120,23 @@
                         style="@style/SettingsText"
                         android:textColor="@color/text_dim"
                         android:textSize="15sp" />
+
+                    <TextView style="@style/SettingsSection" android:text="@string/section_frame" />
+
+                    <Button
+                        android:id="@+id/rebootButton"
+                        style="@style/Widget.AppCompat.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/reboot" />
+
+                    <TextView
+                        android:id="@+id/rebootStatus"
+                        style="@style/SettingsText"
+                        android:text="@string/reboot_hint"
+                        android:textColor="@color/text_dim"
+                        android:textSize="15sp" />
                 </LinearLayout>
 
                 <!-- Right column: covers and display. -->
