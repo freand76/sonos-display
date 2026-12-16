@@ -3,11 +3,34 @@ package se.sonosdisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import se.sonosdisplay.sonos.AlbumKind
 import se.sonosdisplay.sonos.LibraryAlbum
 
 class AlbumShelfTest {
 
     private fun album(title: String, artist: String?) = LibraryAlbum("A:ALBUM/$title", title, artist, "/art", "uri")
+
+    private fun entry(title: String, kind: AlbumKind, artist: String? = null) =
+        LibraryAlbum("C:$title", title, artist, "collection:$title", "uri", kind = kind, meta = "meta")
+
+    @Test
+    fun putsPlaylistsThenStationsAfterTheAlbumsInSections() {
+        val sorted = AlbumShelf.sort(
+            listOf(
+                entry("Talk", AlbumKind.RADIO),
+                entry("Summer", AlbumKind.PLAYLIST),
+                album("Hits", null),
+                entry("Beats", AlbumKind.PLAYLIST),
+                entry("Morning", AlbumKind.RADIO),
+                album("Mid", "Cure"),
+            ),
+        )
+        assertEquals(listOf("Mid", "Hits", "Beats", "Summer", "Morning", "Talk"), sorted.map { it.title })
+        assertEquals(
+            listOf("C" to 0, AlbumShelf.VARIOUS to 1, AlbumShelf.PLAYLISTS to 2, AlbumShelf.RADIO to 4),
+            AlbumShelf.letters(sorted),
+        )
+    }
 
     @Test
     fun sortsByArtistIgnoringTheThenByTitle() {

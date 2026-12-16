@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import fi.iki.elonen.NanoHTTPD
 import org.json.JSONArray
 import org.json.JSONObject
+import se.sonosdisplay.AlbumCollection
 import se.sonosdisplay.Bitmaps
 import se.sonosdisplay.IdleCovers
 import se.sonosdisplay.Prefs
@@ -33,6 +34,7 @@ import java.io.IOException
  * | `GET /api/screen.jpg` | a picture of the screen |
  * | `GET /api/covers`, `POST /api/covers` | the cover folder's images; a POST uploads one in the form field "file" |
  * | `GET /api/covers/<name>[?thumb]`, `DELETE /api/covers/<name>` | one cover image |
+ * | `/api/collection…` | the album collection, see [CollectionApi] |
  * | `POST /api/reboot` | restarts the frame right after answering; an error when it has no root access |
  */
 class WebServer private constructor(private val context: Context) : NanoHTTPD(PORT) {
@@ -47,6 +49,7 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
     }
 
     private val prefs = Prefs(context)
+    private val collection = CollectionApi(AlbumCollection.get(context), prefs)
 
     /** The rooms of the last room search, to look up the one a POST selects. */
     @Volatile
@@ -54,6 +57,8 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
 
     override fun serve(session: IHTTPSession): Response = try {
         route(session)
+    } catch (e: IllegalArgumentException) {
+        error(Response.Status.BAD_REQUEST, e.message ?: "bad request")
     } catch (e: Exception) {
         Log.w(TAG, "${session.method} ${session.uri} failed", e)
         error(Response.Status.INTERNAL_ERROR, e.message ?: e.javaClass.simpleName)
@@ -76,6 +81,17 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
             path == "/api/covers" && s.method == Method.POST -> upload(s)
             path.startsWith(COVERS) && s.method == Method.GET -> cover(path.removePrefix(COVERS), "thumb" in s.parameters)
             path.startsWith(COVERS) && s.method == Method.DELETE -> deleteCover(path.removePrefix(COVERS))
+            path == "/api/collection" && s.method == Method.GET ->
+                json(collection.entries(sync = s.parameters["sync"]?.firstOrNull() == "1"))
+            path == "/api/collection" && s.method == Method.POST -> json(collection.add(JSONObject(body(s))))
+            path == "/api/collection/link" && s.method == Method.GET ->
+                json(collection.describe(s.parameters["url"]?.firstOrNull().orEmpty()))
+            path.startsWith(COLLECTION_COVER) && s.method == Method.GET -> {
+                val file = collection.cover(path.removePrefix(COLLECTION_COVER)) ?: return error(Response.Status.NOT_FOUND, "Not found")
+                newFixedLengthResponse(Response.Status.OK, "image/jpeg", file.inputStream(), file.length())
+            }
+            path.startsWith(COLLECTION_ENTRY) && s.method == Method.DELETE ->
+                json(collection.remove(path.removePrefix(COLLECTION_ENTRY)))
             path == "/api/reboot" && s.method == Method.POST -> reboot()
             else -> error(Response.Status.NOT_FOUND, "Not found")
         }
@@ -219,6 +235,8 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
         /** The port the page is served on. */
         const val PORT = 8080
         private const val COVERS = "/api/covers/"
+        private const val COLLECTION_ENTRY = "/api/collection/"
+        private const val COLLECTION_COVER = "/api/collection/cover/"
         private const val REBOOT_DELAY_MS = 500L // lets the reboot answer reach the browser first
         private const val THUMB_PX = 240 // cover thumbnail size
         private const val MAX_BODY_BYTES = 64 * 1024 // largest settings request

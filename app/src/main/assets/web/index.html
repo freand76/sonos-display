@@ -56,6 +56,29 @@
     color: var(--text2); margin-top: 14px;
   }
   .drop.over { border-color: var(--accent); color: var(--text); }
+  .tabs { display: flex; gap: 8px; margin: -6px 0 16px; }
+  .tab.active { background: var(--accent); color: #000; font-weight: 600; }
+  .albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px; margin-top: 14px; }
+  .album { cursor: pointer; position: relative; }
+  .album .art, .preview-head .art {
+    aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #000;
+    display: grid; grid-template-columns: 1fr 1fr;
+  }
+  .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .art img:only-child { grid-column: span 2; }
+  .album .name { margin-top: 6px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .album .sub { color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .album.added .art { outline: 3px solid var(--accent); }
+  .album .remove {
+    position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0;
+    border-radius: 50%; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.7); font-size: 16px;
+  }
+  #collectionEntries h3 { color: var(--text2); font-size: 15px; font-weight: 500; margin: 20px 0 0; }
+  .link-row { margin: 14px 0; }
+  #linkPreview { margin-bottom: 6px; }
+  .preview-head { display: grid; grid-template-columns: 160px 1fr; gap: 18px; align-items: start; }
+  .preview-title { font-size: 20px; }
+  .preview-sub { color: var(--text2); margin: 2px 0 14px; }
   h1 .version { color: var(--dim); font-size: 16px; font-weight: normal; margin-left: 8px; }
   footer { color: var(--dim); font-size: 14px; text-align: center; }
   #toast {
@@ -68,6 +91,13 @@
 <body>
 <main>
   <h1>Sonos Display <span class="version" id="version"></span></h1>
+  <nav class="tabs">
+    <button class="tab active" data-pane="settingsPane">Settings</button>
+    <button class="tab" data-pane="collectionPane">Album collection</button>
+    <button class="tab" data-pane="imagesPane">Images</button>
+  </nav>
+
+  <div id="settingsPane" class="pane">
 
   <section>
     <h2>On the screen</h2>
@@ -82,15 +112,30 @@
   </section>
 
   <section>
+    <h2>Albums</h2>
+    <label class="check"><input type="checkbox" id="albumsLibrary"> Sonos music library</label>
+    <label class="check"><input type="checkbox" id="albumsFavorites"> Albums in My Sonos</label>
+    <label class="check"><input type="checkbox" id="albumsPlaylists"> Playlists in My Sonos</label>
+    <label class="check"><input type="checkbox" id="albumsStations"> Radio stations in My Sonos</label>
+    <p class="hint">What the album grid shows; the idle covers come from the albums. Add to My Sonos in the Sonos app, or under Album collection above.</p>
+  </section>
+
+  <section>
     <h2>Idle covers</h2>
-    <label class="check"><input type="radio" name="source" value="library"> Sonos music library</label>
+    <label class="check"><input type="radio" name="source" value="library"> Album covers</label>
     <label class="check"><input type="radio" name="source" value="folder"> Images in this folder:</label>
     <input type="text" id="coverFolder" spellcheck="false">
+    <p class="hint">Add and remove the images under Images above.</p>
     <label for="idleIntervalMin">Change cover every <span data-out="idleIntervalMin"></span> min</label>
     <input type="range" id="idleIntervalMin" min="1" max="30" step="1">
     <label for="idleDarkenPct">Darken covers <span data-out="idleDarkenPct"></span> %</label>
     <input type="range" id="idleDarkenPct" min="0" max="90" step="5">
-    <label class="check"><input type="checkbox" id="showClock"> Show the clock</label>
+  </section>
+
+  <section>
+    <h2>Clock</h2>
+    <label class="check"><input type="checkbox" id="showClock"> When idle</label>
+    <label class="check"><input type="checkbox" id="clockWhilePlaying"> On now playing</label>
     <div class="row">
       <label class="check"><input type="radio" name="clockInCorner" value="false"> Large, in the middle</label>
       <label class="check"><input type="radio" name="clockInCorner" value="true"> Small, bottom left</label>
@@ -102,19 +147,7 @@
       <label class="check"><input type="radio" name="clockStyle" value="3"> Flip</label>
       <label class="check"><input type="radio" name="clockStyle" value="4"> Plain</label>
     </div>
-    <label class="check"><input type="checkbox" id="clockWhilePlaying"> Show the clock while music plays</label>
-  </section>
-
-  <section>
-    <h2>Cover folder</h2>
-    <p class="hint" id="coverInfo"></p>
-    <div class="drop" id="drop">
-      Drop images here, or
-      <button id="pick" class="primary">Choose images</button>
-      <input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple hidden>
-      <p class="hint" id="uploadStatus"></p>
-    </div>
-    <div class="covers" id="covers"></div>
+    <p class="hint">On now playing the clock is always small, bottom left.</p>
   </section>
 
   <section>
@@ -153,6 +186,60 @@
     <button id="reboot">Restart the frame</button>
     <p class="hint" id="rebootStatus">Restarts the whole frame at once; Sonos Display starts again by itself.</p>
   </section>
+
+  </div>
+
+  <div id="imagesPane" class="pane" hidden>
+    <section>
+      <h2>Images for the idle screen</h2>
+      <p class="hint" id="coverInfo"></p>
+      <div class="drop" id="drop">
+        Drop images here, or
+        <button id="pick" class="primary">Choose images</button>
+        <input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple hidden>
+        <p class="hint" id="uploadStatus"></p>
+      </div>
+      <div class="covers" id="covers"></div>
+    </section>
+  </div>
+
+  <div id="collectionPane" class="pane" hidden>
+    <section>
+      <h2>Add from Spotify</h2>
+      <p class="hint" style="margin-top: 0">In Spotify, choose Share → Copy link on an album or playlist and paste it here. It is added to My Sonos as well. What you add to My Sonos in the Sonos app shows up here by itself.</p>
+      <div class="link-row">
+        <input type="text" id="linkInput" placeholder="https://open.spotify.com/album/…" autocomplete="off">
+      </div>
+      <div class="preview-head" id="linkPreview" hidden>
+        <div class="art" id="linkArt"></div>
+        <div>
+          <div class="preview-sub" id="linkKind" style="margin: 0"></div>
+          <div class="preview-title" id="linkTitle"></div>
+          <div class="preview-sub" id="linkSub"></div>
+          <button class="primary" id="linkAdd">Add</button>
+        </div>
+      </div>
+      <p class="hint" id="linkHint"></p>
+    </section>
+
+    <section id="previewBox" hidden>
+      <h2 id="previewKind"></h2>
+      <div class="preview-head">
+        <div class="art" id="previewArt"></div>
+        <div>
+          <div class="preview-title" id="previewTitle"></div>
+          <div class="preview-sub" id="previewSub"></div>
+          <button id="previewAction"></button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>In the collection</h2>
+      <p class="hint" id="collectionInfo">Reading My Sonos…</p>
+      <div id="collectionEntries"></div>
+    </section>
+  </div>
 
   <footer id="footer"></footer>
 </main>
@@ -200,6 +287,10 @@ function rangeText(key, v) {
 /** "HH:MM" for minutes after midnight. */
 const clock = (min) => String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
 
+/** The settings shown as checkboxes, by their element ids. */
+const CHECKS = ["albumsLibrary", "albumsFavorites", "albumsPlaylists", "albumsStations",
+  "showClock", "clockWhilePlaying", "upsideDown", "offHours"];
+
 /** Puts the current settings into the form. */
 function render() {
   const s = settings;
@@ -210,7 +301,7 @@ function render() {
     $(key).value = s[key];
     document.querySelector(`[data-out=${key}]`).textContent = rangeText(key, s[key]);
   }
-  for (const key of ["showClock", "clockWhilePlaying", "upsideDown", "offHours"]) $(key).checked = s[key];
+  for (const key of CHECKS) $(key).checked = s[key];
   document.querySelector(`input[name=orientation][value=${s.portrait ? "portrait" : "landscape"}]`).checked = true;
   document.querySelector(`input[name=playControls][value="${s.playControls}"]`).checked = true;
   document.querySelector(`input[name=clockInCorner][value="${s.clockInCorner}"]`).checked = true;
@@ -233,7 +324,7 @@ function bindForm() {
     });
     input.addEventListener("change", () => save({ [key]: Number(input.value) }));
   }
-  for (const key of ["showClock", "clockWhilePlaying", "upsideDown", "offHours"]) {
+  for (const key of CHECKS) {
     $(key).addEventListener("change", () => save({ [key]: $(key).checked }));
   }
   document.querySelectorAll("input[name=source]").forEach((r) =>
@@ -299,7 +390,7 @@ async function loadCovers() {
   const grid = $("covers");
   try {
     const { folder, writable, covers } = await api("/api/covers");
-    const use = settings.useCoverFolder ? "" : " They are shown only when “Images in this folder” is selected above.";
+    const use = settings.useCoverFolder ? "" : " They are shown only when “Images in this folder” is chosen under Settings → Idle covers.";
     $("coverInfo").textContent = covers.length + (covers.length === 1 ? " image in " : " images in ") + folder + "." + use;
     $("pick").disabled = !writable;
     if (!writable) $("uploadStatus").textContent = "The app may not write to storage; allow it on the frame.";
@@ -391,8 +482,150 @@ function escapeHtml(text) {
   return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
+/** Kinds of collection entries, as the page names them. */
+const KINDS = { ALBUM: "Album", PLAYLIST: "Playlist", RADIO: "Radio station" };
+const SECTIONS = { ALBUM: "Albums", PLAYLIST: "Playlists", RADIO: "Radio stations" };
+
+/** The collection's entries, as last read. */
+let entries = [];
+/** Counts link lookups, so answers that arrive late for an earlier one are dropped. */
+let linkSerial = 0;
+let collectionRead = false;
+
+/** Switches between the settings and the album collection. */
+function bindTabs() {
+  document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
+    document.querySelectorAll(".pane").forEach((p) => { p.hidden = p.id !== tab.dataset.pane; });
+    // Brought in line with My Sonos each time the pane opens.
+    if (tab.dataset.pane === "collectionPane") loadCollection(true);
+    if (tab.dataset.pane === "imagesPane") loadCovers();
+  }));
+  $("linkInput").addEventListener("input", lookUpLink);
+  $("linkAdd").addEventListener("click", addLink);
+}
+
+/** An album card: its cover, name and subtitle. */
+function albumCard(cover, title, sub) {
+  const div = document.createElement("div");
+  div.className = "album";
+  const art = document.createElement("div");
+  art.className = "art";
+  art.append(Object.assign(document.createElement("img"), { src: cover, alt: "", loading: "lazy" }));
+  const name = Object.assign(document.createElement("div"), { className: "name", textContent: title });
+  const subtitle = Object.assign(document.createElement("div"), { className: "sub", textContent: sub || "" });
+  div.append(art, name, subtitle);
+  return div;
+}
+
+/** Lists the collection's entries by kind; with [sync], first brought in line with My Sonos. */
+async function loadCollection(sync) {
+  if (sync && !collectionRead) $("collectionInfo").textContent = "Reading My Sonos…";
+  try {
+    entries = (await api("/api/collection" + (sync ? "?sync=1" : ""))).entries;
+    collectionRead = true;
+  } catch (e) {
+    $("collectionInfo").textContent = "Cannot read the collection: " + e.message;
+    return;
+  }
+  const box = $("collectionEntries");
+  box.innerHTML = "";
+  $("collectionInfo").textContent = entries.length
+    ? "From My Sonos. Tap one to see it."
+    : "Empty. Add albums, playlists and stations to My Sonos in the Sonos app, or paste a Spotify link above.";
+  for (const kind of ["ALBUM", "PLAYLIST", "RADIO"]) {
+    const ofKind = entries.filter((e) => e.kind === kind);
+    if (!ofKind.length) continue;
+    box.append(Object.assign(document.createElement("h3"), { textContent: SECTIONS[kind] }));
+    const grid = Object.assign(document.createElement("div"), { className: "albums" });
+    for (const e of ofKind) {
+      const card = albumCard(e.cover, e.title, e.subtitle || KINDS[e.kind]);
+      card.addEventListener("click", () => preview(e));
+      grid.append(card);
+    }
+    box.append(grid);
+  }
+}
+
+/** Shows an entry larger, with a button to remove it from My Sonos. */
+function preview(entry) {
+  $("previewBox").hidden = false;
+  $("previewKind").textContent = KINDS[entry.kind];
+  $("previewTitle").textContent = entry.title;
+  $("previewSub").textContent = entry.subtitle || "";
+  $("previewArt").innerHTML = "";
+  $("previewArt").append(Object.assign(document.createElement("img"), { src: entry.cover, alt: "" }));
+  const action = $("previewAction");
+  action.disabled = false;
+  action.textContent = "Remove from My Sonos";
+  action.onclick = () => removeEntry(entry);
+  $("previewBox").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/** Shows what a pasted link holds, once it looks like a Spotify album or playlist link. */
+async function lookUpLink() {
+  const url = $("linkInput").value.trim();
+  const serial = ++linkSerial;
+  $("linkPreview").hidden = true;
+  $("linkHint").textContent = "";
+  if (!url) return;
+  if (!/(open\.spotify\.com\/(intl-[\w-]+\/)?(album|playlist)\/|spotify:(album|playlist):)\w+/.test(url)) {
+    $("linkHint").textContent = "Paste the link of a Spotify album or playlist.";
+    return;
+  }
+  $("linkHint").textContent = "Reading the link…";
+  try {
+    const info = await api("/api/collection/link?url=" + encodeURIComponent(url));
+    if (serial !== linkSerial) return;
+    $("linkKind").textContent = KINDS[info.kind];
+    $("linkTitle").textContent = info.title;
+    $("linkSub").textContent = info.subtitle || "";
+    $("linkArt").innerHTML = "";
+    if (info.cover) $("linkArt").append(Object.assign(document.createElement("img"), { src: info.cover, alt: "" }));
+    $("linkAdd").disabled = false;
+    $("linkAdd").textContent = "Add to My Sonos";
+    $("linkPreview").hidden = false;
+    $("linkHint").textContent = "";
+  } catch (e) {
+    if (serial === linkSerial) $("linkHint").textContent = "Cannot read the link: " + e.message;
+  }
+}
+
+/** Adds the pasted link to My Sonos and the collection. */
+async function addLink() {
+  $("linkAdd").disabled = true;
+  $("linkAdd").textContent = "Adding…";
+  try {
+    const entry = await api("/api/collection", { method: "POST", body: JSON.stringify({ link: $("linkInput").value.trim() }) });
+    toast("Added " + entry.title);
+    $("linkInput").value = "";
+    $("linkPreview").hidden = true;
+    await loadCollection(false);
+  } catch (e) {
+    $("linkAdd").disabled = false;
+    $("linkAdd").textContent = "Add to My Sonos";
+    $("linkHint").textContent = "Not added: " + e.message;
+  }
+}
+
+/** Removes a favorite from My Sonos and the collection. */
+async function removeEntry(entry) {
+  if (!confirm("Remove " + entry.title + " from My Sonos? It is removed in the Sonos app too.")) return;
+  $("previewAction").disabled = true;
+  try {
+    await api("/api/collection/" + encodeURIComponent(entry.id), { method: "DELETE" });
+    $("previewBox").hidden = true;
+    toast("Removed");
+    loadCollection(false);
+  } catch (e) {
+    $("previewAction").disabled = false;
+    toast("Not removed: " + e.message);
+  }
+}
+
 async function start() {
   bindForm();
+  bindTabs();
   bindUpload();
   $("searchRooms").addEventListener("click", loadRooms);
   settings = await api("/api/settings");

@@ -6,6 +6,7 @@ import android.os.Handler
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
+import se.sonosdisplay.sonos.AlbumKind
 import se.sonosdisplay.sonos.AlbumTrack
 import se.sonosdisplay.sonos.LibraryAlbum
 import se.sonosdisplay.sonos.PlaybackMonitor
@@ -52,6 +53,7 @@ class PlayPrompt(
     private val coverView: ImageView = activity.findViewById(R.id.promptCover)
     private val playButton: View = activity.findViewById(R.id.promptPlay)
     private val anotherButton: View = activity.findViewById(R.id.promptAnother)
+    private val tracksButton: View = activity.findViewById(R.id.promptTracksButton)
     private val continueGroup: View = activity.findViewById(R.id.promptContinueGroup)
     private val continueLabel: TextView = activity.findViewById(R.id.promptContinueLabel)
     private val continueIcon: ImageView = activity.findViewById(R.id.promptContinueIcon)
@@ -99,7 +101,7 @@ class PlayPrompt(
             val name = artistView.text?.toString()
             if (!name.isNullOrBlank()) onArtist(name)
         }
-        prompt.findViewById<View>(R.id.promptTracksButton).setOnClickListener {
+        tracksButton.setOnClickListener {
             showTracks(tracksPanel.visibility != View.VISIBLE)
         }
     }
@@ -138,6 +140,7 @@ class PlayPrompt(
         serial++
         showTracks(false)
         label.setText(R.string.album_finished)
+        tracksButton.visibility = View.VISIBLE
         albumView.text = done.album.orEmpty()
         setText(artistView, done.artist)
         roomView.text = res.getString(R.string.in_room, room)
@@ -154,9 +157,19 @@ class PlayPrompt(
         finished = null
         anotherButton.isEnabled = true
         showTracks(false)
-        label.setText(R.string.play_album_question)
+        label.setText(
+            when (album.kind) {
+                AlbumKind.PLAYLIST -> R.string.play_playlist_question
+                AlbumKind.RADIO -> R.string.play_radio_question
+                AlbumKind.ALBUM -> R.string.play_album_question
+            },
+        )
         playButton.contentDescription = res.getString(R.string.play)
-        prefs.roomName?.let { roomView.text = res.getString(R.string.play_in_room, it) }
+        // A station leaves the queue alone.
+        val roomText = if (album.kind == AlbumKind.RADIO) R.string.in_room else R.string.play_in_room
+        prefs.roomName?.let { roomView.text = res.getString(roomText, it) }
+        // The speaker lists the tracks of library albums, not of service albums or stations.
+        tracksButton.visibility = if (album.inCollection) View.GONE else View.VISIBLE
         albumView.text = album.title
         setText(artistView, album.artist)
         coverView.setImageBitmap(cover)

@@ -11,6 +11,10 @@ internal object Settings {
         .put("roomUuid", prefs.roomUuid ?: JSONObject.NULL)
         .put("roomName", prefs.roomName ?: JSONObject.NULL)
         .put("useCoverFolder", prefs.useCoverFolder)
+        .put("albumsLibrary", prefs.albumsLibrary)
+        .put("albumsFavorites", prefs.albumsFavorites)
+        .put("albumsPlaylists", prefs.albumsPlaylists)
+        .put("albumsStations", prefs.albumsStations)
         .put("coverFolder", prefs.coverFolder)
         .put("idleIntervalMin", prefs.idleIntervalMin)
         .put("idleDarkenPct", prefs.idleDarkenPct)
@@ -42,6 +46,10 @@ internal object Settings {
             }
         }
         json.bool("useCoverFolder") { prefs.useCoverFolder = it }
+        json.bool("albumsLibrary") { prefs.albumsLibrary = it }
+        json.bool("albumsFavorites") { prefs.albumsFavorites = it }
+        json.bool("albumsPlaylists") { prefs.albumsPlaylists = it }
+        json.bool("albumsStations") { prefs.albumsStations = it }
         if (json.has("coverFolder")) json.getString("coverFolder").trim().takeIf { it.startsWith("/") }?.let { prefs.coverFolder = it }
         json.number("idleIntervalMin", 1, 30, 1) { prefs.idleIntervalMin = it }
         json.number("idleDarkenPct", 0, 90, 5) { prefs.idleDarkenPct = it }

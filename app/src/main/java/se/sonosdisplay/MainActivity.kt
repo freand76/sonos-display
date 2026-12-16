@@ -225,7 +225,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         fitToScreen()
 
         monitor = PlaybackMonitor(applicationContext, prefs, this)
-        idleCovers = IdleCovers(prefs) { monitor.knownSpeakerIps }
+        idleCovers = IdleCovers(prefs, AlbumCollection.get(this)) { monitor.knownSpeakerIps }
 
         idleLayer = findViewById(R.id.idleLayer)
         idleFront = findViewById(R.id.idleCoverA)
@@ -383,9 +383,16 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 handler.removeCallbacks(idleTick)
                 handler.postDelayed(idleTick, prefs.idleIntervalMin * 60_000L)
             }
-            "use_cover_folder", "cover_folder" -> {
+            "use_cover_folder", "cover_folder", "albums_library", "albums_favorites", "albums_playlists",
+            "albums_stations" -> {
                 nextCovers.clear()
+                idleCovers.rewindImages()
                 if (mode == Mode.IDLE) loadIdleCover()
+            }
+            // A background sync changed the collection: the shown cover stays, the albums loaded ahead and the grid follow.
+            "collection_version" -> {
+                nextCovers.values.removeAll { it.album != null }
+                preloadIdleCover()
             }
             "web_settings" -> WebServer.sync(this)
         }
@@ -1054,7 +1061,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             }
             // Lets the album grid fetch its covers ahead.
             val library = try {
-                if (idleCovers.librarySize > 0) idleCovers.libraryAlbums() else null
+                if (idleCovers.hasAlbums) idleCovers.libraryAlbums() else null
             } catch (e: Throwable) {
                 Log.w(TAG, "library failed", e)
                 null
@@ -1353,6 +1360,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private fun showIdleCover(cover: IdleCover, slide: Int) {
         shownAlbum = cover.album
         shownCover = cover.bitmap
+        cover.image?.let { prefs.lastImage = it }
         noteAlbumOverPhotos(slide != 0)
         if (slide != 0 && hasIdleCover) slideIdle(cover.bitmap, slide) else crossfadeIdle(cover.bitmap)
     }
@@ -1435,7 +1443,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val end = busy.begin()
         idleWorker.execute {
             val bitmap = try {
-                Bitmaps.download("http://$ip:${SonosApi.PORT}${album.artPath}", metrics.widthPixels, metrics.heightPixels)
+                Bitmaps.download(Bitmaps.coverUrl(album, ip), metrics.widthPixels, metrics.heightPixels)
             } catch (e: Throwable) {
                 Log.i(TAG, "album cover failed: $e")
                 null

@@ -27,6 +27,7 @@ import se.sonosdisplay.web.WebServer
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.reflect.KMutableProperty0
 import android.provider.Settings as SystemSettings
 
 /**
@@ -78,6 +79,11 @@ class SettingsActivity : AppCompatActivity() {
             prefs.lastSpeakerIp = row.ip
         }
 
+        bindCheck(R.id.albumsLibrary, prefs::albumsLibrary)
+        bindCheck(R.id.albumsFavorites, prefs::albumsFavorites)
+        bindCheck(R.id.albumsPlaylists, prefs::albumsPlaylists)
+        bindCheck(R.id.albumsStations, prefs::albumsStations)
+
         val sourceGroup = findViewById<RadioGroup>(R.id.sourceGroup)
         sourceGroup.check(if (prefs.useCoverFolder) R.id.sourceFolder else R.id.sourceLibrary)
         folderEdit.isEnabled = prefs.useCoverFolder
@@ -110,9 +116,8 @@ class SettingsActivity : AppCompatActivity() {
             toValue = { it + 1 }, toProgress = { it - 1 }, get = { prefs.idleIntervalMin }) { prefs.idleIntervalMin = it }
         bindSeek(R.id.darkenSeek, R.id.darkenLabel, { getString(R.string.idle_darken, "$it %") },
             toValue = { it * 5 }, toProgress = { it / 5 }, get = { prefs.idleDarkenPct }) { prefs.idleDarkenPct = it }
-        val showClock = findViewById<CheckBox>(R.id.showClock)
-        showClock.isChecked = prefs.showClock
-        showClock.setOnCheckedChangeListener { _, checked -> prefs.showClock = checked }
+        bindCheck(R.id.showClock, prefs::showClock)
+        bindCheck(R.id.clockWhilePlaying, prefs::clockWhilePlaying)
         val sizeGroup = findViewById<RadioGroup>(R.id.clockSizeGroup)
         sizeGroup.check(if (prefs.clockInCorner) R.id.clockCorner else R.id.clockLarge)
         sizeGroup.setOnCheckedChangeListener { _, checkedId -> prefs.clockInCorner = checkedId == R.id.clockCorner }
@@ -121,9 +126,6 @@ class SettingsActivity : AppCompatActivity() {
         val styleGroup = findViewById<RadioGroup>(R.id.clockStyleGroup)
         styleGroup.check(styleIds[prefs.clockStyle.coerceIn(styleIds.indices)])
         styleGroup.setOnCheckedChangeListener { _, checkedId -> prefs.clockStyle = styleIds.indexOf(checkedId) }
-        val whilePlaying = findViewById<CheckBox>(R.id.clockWhilePlaying)
-        whilePlaying.isChecked = prefs.clockWhilePlaying
-        whilePlaying.setOnCheckedChangeListener { _, checked -> prefs.clockWhilePlaying = checked }
         bindSeek(R.id.brightnessSeek, R.id.brightnessLabel,
             { if (it == 0) getString(R.string.brightness_system) else getString(R.string.brightness, "$it %") },
             toValue = { it * 5 }, toProgress = { it / 5 }, get = { prefs.brightnessPct }) {
@@ -492,5 +494,12 @@ class SettingsActivity : AppCompatActivity() {
     private companion object {
         const val REQUEST_WIFI = 1 // request code of the system Wi-Fi screen
         const val WIDE_DP = 900 // minimum width for two columns
+    }
+
+    /** Shows the setting [pref] in the checkbox [id] and saves it when changed. */
+    private fun bindCheck(id: Int, pref: KMutableProperty0<Boolean>) {
+        val box = findViewById<CheckBox>(id)
+        box.isChecked = pref.get()
+        box.setOnCheckedChangeListener { _, checked -> pref.set(checked) }
     }
 }

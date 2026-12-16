@@ -18,8 +18,14 @@
     <string name="wifi_hint">A “Back to Sonos Display” button floats over the Wi-Fi screen.</string>
     <string name="back_to_app">←  Back to Sonos Display</string>
     <string name="wifi_no_overlay">The app may not draw over other apps; run `make sideload` to grant it.</string>
+    <string name="section_albums">Albums</string>
+    <string name="albums_library">Sonos music library</string>
+    <string name="albums_favorites">Albums in My Sonos</string>
+    <string name="albums_playlists">Playlists in My Sonos</string>
+    <string name="albums_stations">Radio stations in My Sonos</string>
+    <string name="albums_hint">What the album grid shows; the idle covers come from the albums. Add to My Sonos in the Sonos app or in the web settings.</string>
     <string name="section_covers">Idle covers</string>
-    <string name="source_library">Sonos music library</string>
+    <string name="source_library">Album covers</string>
     <string name="source_folder">Images in this folder:</string>
     <plurals name="folder_count">
         <item quantity="one">%1$d image in the folder</item>
@@ -40,7 +46,8 @@
     <string name="portrait">Portrait</string>
     <string name="upside_down">Upside down</string>
     <string name="idle_darken">Darken covers %1$s</string>
-    <string name="show_clock">Show the clock</string>
+    <string name="section_clock">Clock</string>
+    <string name="show_clock">When idle</string>
     <string name="clock_large">Large, in the middle</string>
     <string name="clock_corner">Small, bottom left</string>
     <string name="clock_nixie">Nixie</string>
@@ -48,7 +55,8 @@
     <string name="clock_led">LED</string>
     <string name="clock_flip">Flip</string>
     <string name="clock_plain">Plain</string>
-    <string name="clock_while_playing">Show the clock while music plays</string>
+    <string name="clock_while_playing">On now playing</string>
+    <string name="clock_hint">On now playing the clock is always small, bottom left.</string>
     <string name="cd_volume_down">Volume down</string>
     <string name="cd_volume_up">Volume up</string>
     <string name="cd_previous">Previous track</string>
@@ -61,6 +69,14 @@
         <item quantity="one">%1$d album</item>
         <item quantity="other">%1$d albums</item>
     </plurals>
+    <plurals name="playlists_count">
+        <item quantity="one">%1$d playlist</item>
+        <item quantity="other">%1$d playlists</item>
+    </plurals>
+    <plurals name="stations_count">
+        <item quantity="one">%1$d station</item>
+        <item quantity="other">%1$d stations</item>
+    </plurals>
     <string name="artist_albums">%1$s · %2$s</string>
     <string name="play_controls">Playback controls</string>
     <string name="controls_off">Off</string>
@@ -68,6 +84,10 @@
     <string name="controls_always">Always</string>
     <string name="room_volume">%1$s · volume %2$d</string>
     <string name="play_album_question">Play this album</string>
+    <string name="play_playlist_question">Play this playlist</string>
+    <string name="play_radio_question">Play this station</string>
+    <string name="kind_playlist">Playlist</string>
+    <string name="kind_radio">Radio station</string>
     <string name="play_in_room">In %1$s · replaces the queue</string>
     <string name="or_continue">Or continue</string>
     <string name="now_playing_back">Or keep listening</string>

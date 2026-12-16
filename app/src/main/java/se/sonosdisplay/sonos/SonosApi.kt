@@ -24,13 +24,25 @@ data class ZoneGroup(val coordinatorUuid: String, val members: List<Member>) {
     val coordinator: Member? get() = members.firstOrNull { it.uuid == coordinatorUuid }
 }
 
+/** What an album in the grid is: an album, a playlist or a radio station, each in a section of its own. */
+enum class AlbumKind { ALBUM, PLAYLIST, RADIO }
+
 /**
- * An album in the Sonos music library.
+ * An album in the Sonos music library, or an entry of the frame's own
+ * album collection (see [inCollection]).
  *
- * @property id the library object id, e.g. "A:ALBUM/Blue%20Lines".
+ * @property id the library object id, e.g. "A:ALBUM/Blue%20Lines"; for a
+ *   collection entry its key in the collection.
  * @property artist the album artist, or null when unknown.
- * @property artPath cover art path on the speaker.
- * @property uri the URI that queues the album's tracks.
+ * @property artPath cover art path on the speaker; for a collection entry
+ *   a key for its cover, which is [coverFile].
+ * @property uri the URI that queues the album's tracks, or plays the station.
+ * @property kind album, playlist or station.
+ * @property meta for a collection entry, the speaker's description that
+ *   plays [uri]; null for library albums.
+ * @property coverFile for a collection entry, its cover saved on the frame.
+ * @property sourceId for a collection entry, its favorite in My Sonos,
+ *   e.g. "FV:2/16".
  */
 data class LibraryAlbum(
     val id: String,
@@ -38,6 +50,31 @@ data class LibraryAlbum(
     val artist: String?,
     val artPath: String,
     val uri: String,
+    val kind: AlbumKind = AlbumKind.ALBUM,
+    val meta: String? = null,
+    val coverFile: String? = null,
+    val sourceId: String? = null,
+) {
+    /** True for an entry of the frame's collection, not of the music library. */
+    val inCollection: Boolean get() = meta != null
+}
+
+/**
+ * A Sonos favorite that can be in the frame's album collection.
+ *
+ * @property id the speaker's object id, e.g. "FV:2/6".
+ * @property subtitle the artist, or for stations the service.
+ * @property meta the description that plays or queues [uri].
+ * @property artUrls its cover art, as the speaker gives it.
+ */
+data class SonosChoice(
+    val id: String,
+    val title: String,
+    val subtitle: String?,
+    val kind: AlbumKind,
+    val uri: String,
+    val meta: String,
+    val artUrls: List<String>,
 )
 
 /**
@@ -303,15 +340,179 @@ object SonosApi {
     }
 
     /**
+     * The Sonos favorites on the speaker at [ip] that the frame's
+     * collection can hold: albums, playlists and stations. Other
+     * favorites, such as single tracks and shortcuts, are left out.
+     */
+    fun collectionChoices(ip: String): List<SonosChoice> = browseAll(ip, "FV:2").flatMap { parseFavorites(it) }
+
+    /**
+     * Adds a favorite to My Sonos, through the speaker at [ip]: it is the
+     * household's, so it shows in the Sonos app and on every speaker.
+     * [description] is shown under the title, e.g. the artist. Returns its
+     * object id, e.g. "FV:2/16".
+     */
+    fun addFavorite(ip: String, title: String, description: String?, artUrl: String?, uri: String, meta: String): String {
+        val protocol = uri.substringBefore(':') + ":*:*:*"
+        val didl = "<DIDL-Lite ${ShareLink.DIDL_NAMESPACES}>" +
+            "<item id=\"\" parentID=\"FV:2\" restricted=\"false\">" +
+            "<dc:title>${escape(title)}</dc:title>" +
+            "<upnp:class>object.itemobject.item.sonos-favorite</upnp:class>" +
+            "<res protocolInfo=\"${escape(protocol)}\">${escape(uri)}</res>" +
+            (artUrl?.let { "<upnp:albumArtURI>${escape(it)}</upnp:albumArtURI>" } ?: "") +
+            "<r:type>instantPlay</r:type>" +
+            (description?.let { "<r:description>${escape(it)}</r:description>" } ?: "") +
+            "<r:resMD>${escape(meta)}</r:resMD></item></DIDL-Lite>"
+        val resp = soap(
+            ip, CONTENT_DIRECTORY, "ContentDirectory", "CreateObject",
+            "<ContainerID>FV:2</ContainerID><Elements>${escape(didl)}</Elements>",
+        )
+        return XmlText.fields(resp, setOf("ObjectID"))["ObjectID"].clean() ?: throw IOException("No favorite made")
+    }
+
+    /** Removes favorite [id], e.g. "FV:2/16", from My Sonos. */
+    fun removeFavorite(ip: String, id: String) {
+        require(id.startsWith("FV:2/")) { "not a favorite: $id" }
+        soap(ip, CONTENT_DIRECTORY, "ContentDirectory", "DestroyObject", "<ObjectID>${escape(id)}</ObjectID>")
+    }
+
+    /**
+     * The number of the Spotify account on the speakers, from the Spotify
+     * favorites and the queues of the speakers at [ips]; null when none of
+     * them holds Spotify music that names it.
+     */
+    fun spotifyAccount(ips: List<String>): Int? {
+        for (ip in ips) {
+            for (container in listOf("FV:2", QUEUE)) {
+                val found = try {
+                    browseAll(ip, container).firstNotNullOfOrNull { ShareLink.accountIn(it) }
+                } catch (e: IOException) {
+                    null
+                }
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    /** Every page of Browse results of container [id], as DIDL documents. */
+    private fun browseAll(ip: String, id: String): List<String> {
+        val pages = ArrayList<String>()
+        var start = 0
+        while (true) {
+            val args = "<ObjectID>${escape(id)}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag>" +
+                "<Filter>*</Filter><StartingIndex>$start</StartingIndex>" +
+                "<RequestedCount>$BROWSE_PAGE</RequestedCount><SortCriteria></SortCriteria>"
+            val resp = soap(ip, CONTENT_DIRECTORY, "ContentDirectory", "Browse", args)
+            val f = XmlText.fields(resp, setOf("Result", "NumberReturned", "TotalMatches"))
+            f["Result"]?.let { pages += it }
+            val returned = f["NumberReturned"]?.toIntOrNull() ?: 0
+            val total = f["TotalMatches"]?.toIntOrNull() ?: 0
+            start += returned
+            if (returned == 0 || start >= total) return pages
+        }
+    }
+
+    /**
+     * The albums, playlists and stations among the favorites in a Browse
+     * result of "FV:2". What a favorite is comes from the class in its
+     * description; stations are also known by their stream URI.
+     */
+    internal fun parseFavorites(didl: String): List<SonosChoice> {
+        val out = ArrayList<SonosChoice>()
+        for (item in parseEntries(didl, "item")) {
+            val uri = item.text["res"].clean() ?: continue
+            val meta = item.text["resMD"].clean() ?: continue
+            // A favorite whose description does not read is left out, not the whole list.
+            val described = try {
+                parseEntries(meta, "item") + parseEntries(meta, "container")
+            } catch (e: IOException) {
+                continue
+            }
+            val upnpClass = described.firstOrNull()?.text?.get("class").orEmpty()
+            val kind = when {
+                upnpClass.startsWith("object.container.album") -> AlbumKind.ALBUM
+                upnpClass.startsWith("object.container.playlistContainer") -> AlbumKind.PLAYLIST
+                upnpClass == "object.item.audioItem.audioBroadcast" ||
+                    STREAM_PREFIXES.any { uri.startsWith(it) } -> AlbumKind.RADIO
+                else -> continue
+            }
+            val title = item.text["title"].clean() ?: continue
+            val creator = described.firstOrNull()?.text?.get("creator").clean()
+            out += SonosChoice(
+                id = item.id,
+                title = title,
+                subtitle = creator ?: item.text["description"].clean(),
+                kind = kind,
+                uri = uri,
+                meta = meta,
+                artUrls = item.arts,
+            )
+        }
+        return out
+    }
+
+    /** An item or container in a DIDL document: its id, first text of each element, and all its art. */
+    private class Entry(val id: String, val text: Map<String, String>, val arts: List<String>)
+
+    /** The [tag] elements ("item" or "container") in [didl], not looking inside nested ones. */
+    private fun parseEntries(didl: String, tag: String): List<Entry> {
+        val out = ArrayList<Entry>()
+        try {
+            val p = XmlText.newParser()
+            p.setInput(StringReader(didl))
+            var id: String? = null
+            var depth = 0
+            val text = HashMap<String, String>()
+            val arts = ArrayList<String>()
+            while (p.next() != XmlPullParser.END_DOCUMENT) {
+                val local = p.name?.substringAfter(':')
+                when {
+                    p.eventType == XmlPullParser.START_TAG && local == tag -> {
+                        if (depth++ == 0) {
+                            id = p.getAttributeValue(null, "id")
+                            text.clear()
+                            arts.clear()
+                        }
+                    }
+                    p.eventType == XmlPullParser.END_TAG && local == tag -> {
+                        if (--depth == 0) id?.let { out += Entry(it, HashMap(text), ArrayList(arts)) }
+                    }
+                    p.eventType == XmlPullParser.START_TAG && depth == 1 && local == "albumArtURI" ->
+                        p.nextText().clean()?.let { arts += it }
+                    p.eventType == XmlPullParser.START_TAG && depth == 1 && local in ENTRY_FIELDS && local !in text ->
+                        text[local!!] = p.nextText()
+                }
+            }
+        } catch (e: Exception) {
+            throw IOException("Bad favorites list", e)
+        }
+        return out
+    }
+
+    /**
      * Replaces the queue of the group coordinator at [ip], whose id is
      * [coordinatorUuid], with [album] and starts playing it, from the track
      * whose file is [startUri] when given. The album is queued folder by
      * folder (see [albumFolders]), so it plays in full.
      */
     fun playAlbum(ip: String, coordinatorUuid: String, album: LibraryAlbum, startUri: String? = null) {
-        val folders = albumFolders(ip, album)
+        val meta = album.meta
+        if (meta != null && album.kind == AlbumKind.RADIO) {
+            // A station plays by itself, leaving the queue alone.
+            soap(
+                ip, AV_TRANSPORT, "AVTransport", "SetAVTransportURI",
+                "$INSTANCE<CurrentURI>${escape(album.uri)}</CurrentURI><CurrentURIMetaData>${escape(meta)}</CurrentURIMetaData>",
+            )
+            play(ip)
+            return
+        }
+        val folders = if (meta == null) albumFolders(ip, album) else emptyList()
         soap(ip, AV_TRANSPORT, "AVTransport", "RemoveAllTracksFromQueue", INSTANCE)
-        if (folders.isEmpty()) {
+        if (meta != null) {
+            // A favorite of a library album names the speaker it was saved on; the coordinator queues it.
+            enqueue(ip, album.uri.replace(PLAYLIST_SPEAKER, "$1$coordinatorUuid#"), meta)
+        } else if (folders.isEmpty()) {
             val uri = album.uri.replace(PLAYLIST_SPEAKER, "$1$coordinatorUuid#")
             enqueue(ip, uri, containerDidl(album.id, "A:ALBUM", album.title, "object.container.album.musicAlbum"))
         } else {
@@ -336,8 +537,12 @@ object SonosApi {
         play(ip)
     }
 
-    /** The tracks [playAlbum] queues for [album], in order. */
+    /**
+     * The tracks [playAlbum] queues for library album [album], in order;
+     * empty for collection entries, whose tracks the speaker cannot list.
+     */
     fun albumTracks(ip: String, album: LibraryAlbum): List<AlbumTrack> {
+        if (album.inCollection) return emptyList()
         val folders = albumFolders(ip, album)
         return if (folders.isEmpty()) browseTracks(ip, album.id) else folders.flatMap { browseTracks(ip, it) }
     }
@@ -520,6 +725,8 @@ object SonosApi {
     /** The queue's container id. */
     private const val QUEUE = "Q:0"
 
+    private const val CONTENT_DIRECTORY = "/MediaServer/ContentDirectory/Control"
+
     /** Tracks asked for in one Browse call. */
     private const val BROWSE_PAGE = 100
 
@@ -531,6 +738,9 @@ object SonosApi {
 
     /** The speaker id in a library album URI: "x-rincon-playlist:<speaker>#<album id>". */
     private val PLAYLIST_SPEAKER = Regex("""^(x-rincon-playlist:)[^#]+#""")
+
+    /** Elements of a favorite or playlist that [parseEntries] reads. */
+    private val ENTRY_FIELDS = setOf("title", "class", "res", "description", "resMD", "creator")
 
     /** Elements of a library album that [parseAlbums] reads. */
     private val ALBUM_FIELDS = setOf("title", "creator", "albumArtURI", "res")

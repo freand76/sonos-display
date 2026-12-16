@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
+import se.sonosdisplay.sonos.AlbumKind
+import se.sonosdisplay.sonos.LibraryAlbum
 import java.io.File
 
 /** The app's settings, stored in shared preferences. */
@@ -29,6 +31,52 @@ class Prefs(context: Context) {
     var useCoverFolder: Boolean
         get() = sp.getBoolean("use_cover_folder", false)
         set(v) = sp.edit().putBoolean("use_cover_folder", v).apply()
+
+    /** True to show the Sonos music library's albums in the grid and as idle covers. */
+    var albumsLibrary: Boolean
+        get() = sp.getBoolean("albums_library", true)
+        set(v) = sp.edit().putBoolean("albums_library", v).apply()
+
+    /** True to show the albums in My Sonos. */
+    var albumsFavorites: Boolean
+        get() = sp.getBoolean("albums_favorites", true)
+        set(v) = sp.edit().putBoolean("albums_favorites", v).apply()
+
+    /** True to show the playlists in My Sonos. */
+    var albumsPlaylists: Boolean
+        get() = sp.getBoolean("albums_playlists", true)
+        set(v) = sp.edit().putBoolean("albums_playlists", v).apply()
+
+    /** True to show the radio stations in My Sonos. */
+    var albumsStations: Boolean
+        get() = sp.getBoolean("albums_stations", true)
+        set(v) = sp.edit().putBoolean("albums_stations", v).apply()
+
+    /** True when any album collection entries are shown. */
+    val showsCollection: Boolean
+        get() = albumsFavorites || albumsPlaylists || albumsStations
+
+    /** True to show the album collection entry [album], as chosen above. */
+    fun shows(album: LibraryAlbum): Boolean = when {
+        album.kind == AlbumKind.ALBUM -> albumsFavorites
+        album.kind == AlbumKind.PLAYLIST -> albumsPlaylists
+        else -> albumsStations
+    }
+
+    /** The file name of the cover folder image shown last, so the slideshow goes on from there. */
+    var lastImage: String?
+        get() = sp.getString("last_image", null)
+        set(v) = sp.edit().putString("last_image", v).apply()
+
+    /** Counts changes to the album collection, so the screens hear of them. */
+    var collectionVersion: Int
+        get() = sp.getInt("collection_version", 0)
+        set(v) = sp.edit().putInt("collection_version", v).apply()
+
+    /** The Spotify account's number on the speakers, once learned; -1 before. */
+    var spotifyAccount: Int
+        get() = sp.getInt("spotify_account", -1)
+        set(v) = sp.edit().putInt("spotify_account", v).apply()
 
     /** Folder with idle cover images. */
     var coverFolder: String

@@ -3,24 +3,28 @@ package se.sonosdisplay
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
+import se.sonosdisplay.sonos.AlbumKind
 import se.sonosdisplay.sonos.LibraryAlbum
 import se.sonosdisplay.sonos.SonosApi
 import java.io.File
 import java.io.IOException
 
-/** An idle cover, with its album when it comes from the music library. */
-class IdleCover(val bitmap: Bitmap, val album: LibraryAlbum?)
+/** An idle cover, with its album when it comes from the music library, or its file name in the cover folder. */
+class IdleCover(val bitmap: Bitmap, val album: LibraryAlbum?, val image: String? = null)
 
 /**
- * Random covers for idle mode: album art from the Sonos music library, or,
- * when enabled in settings, images in a folder (e.g. on an SD card). An empty
- * or unreadable folder falls back to the library. Albums without art are
- * skipped. Blocking; call from a background thread.
+ * Random covers for idle mode: album art from the Sonos music library, the
+ * frame's album collection or both, as chosen in settings; or images in a
+ * folder (e.g. on an SD card). An empty or unreadable folder falls back to
+ * the albums. Albums without art are skipped. Blocking; call from a
+ * background thread.
  *
  * @param speakerIps speakers to browse the music library on.
+ * @param collection the frame's album collection, or null to leave it out.
  */
 class IdleCovers(
     private val prefs: Prefs,
+    private val collection: AlbumCollection? = null,
     private val speakerIps: () -> List<String>,
 ) {
     private var library: List<LibraryAlbum> = emptyList()
@@ -28,6 +32,14 @@ class IdleCovers(
     private var libraryLoadedAt = 0L
     private val missingArt = HashSet<String>()
     private var lastPick: String? = null
+
+    /** The cover folder image loaded last; ahead of [Prefs.lastImage], the one shown. */
+    private var lastLoadedImage: String? = prefs.lastImage
+
+    /** Goes on from the image shown last, after the images loaded ahead were dropped. */
+    fun rewindImages() {
+        lastLoadedImage = prefs.lastImage
+    }
 
     /** Number of library albums with art, once the library has been read. */
     @Volatile
@@ -41,48 +53,91 @@ class IdleCovers(
 
     /** The next random cover, decoded for a [maxW]×[maxH] screen; null if none could be loaded. */
     fun next(maxW: Int, maxH: Int): IdleCover? =
-        (if (prefs.useCoverFolder) nextFromFolder(maxW, maxH)?.let { IdleCover(it, null) } else null)
+        (if (prefs.useCoverFolder) nextFromFolder(maxW, maxH) else null)
             ?: nextFromLibrary(maxW, maxH)
 
     /** A random library album's cover, also when the cover folder is used; null if none could be loaded. */
     fun nextAlbum(maxW: Int, maxH: Int): IdleCover? = nextFromLibrary(maxW, maxH)
 
-    /** The library's albums with art and the speaker serving their art; null when none could be read. */
+    /** True when there are albums to show, without reading the library again. */
+    val hasAlbums: Boolean
+        get() = (prefs.albumsLibrary && librarySize > 0) ||
+            collection?.entries()?.any { prefs.shows(it) } == true
+
+    /**
+     * The albums with art from the source chosen in settings, and the
+     * speaker serving the library's art; null when there are none.
+     */
     fun libraryAlbums(): Pair<String, List<LibraryAlbum>>? {
-        ensureLibrary()
-        val ip = libraryIp ?: return null
-        return library.takeIf { it.isNotEmpty() }?.let { ip to it }
+        val all = albums()
+        if (all.isEmpty()) return null
+        return (libraryIp ?: speakerIps().firstOrNull() ?: "") to all
     }
 
-    /** A random image from the cover folder, trying up to five files. */
-    private fun nextFromFolder(maxW: Int, maxH: Int): Bitmap? {
-        val files = folderImages()
-        for (file in pickOrder(files.map { it.path }).take(5)) {
-            Bitmaps.decodeFile(File(file), maxW, maxH)?.let { lastPick = file; return it }
+    /** The library's albums and the collection's entries, as the settings choose. */
+    private fun albums(): List<LibraryAlbum> {
+        val fromLibrary = if (prefs.albumsLibrary) {
+            ensureLibrary()
+            library
+        } else {
+            emptyList()
+        }
+        val fromCollection = if (prefs.showsCollection && collection != null) {
+            // Follows My Sonos in the background; at most every few minutes.
+            (libraryIp ?: speakerIps().firstOrNull())?.let { collection.syncQuietly(it) }
+            collection.entries().filter { prefs.shows(it) }
+        } else {
+            emptyList()
+        }
+        return fromLibrary + fromCollection
+    }
+
+    /**
+     * The cover folder's next image by file name, after the one shown last,
+     * from the first again after the last; tries up to five files.
+     */
+    private fun nextFromFolder(maxW: Int, maxH: Int): IdleCover? {
+        val names = folderImages().map { it.name }
+        for (name in inNameOrder(names, lastLoadedImage).take(5)) {
+            // A file that does not decode is passed over, so it cannot stop the slideshow.
+            lastLoadedImage = name
+            val bitmap = Bitmaps.decodeFile(File(prefs.coverFolder, name), maxW, maxH) ?: continue
+            return IdleCover(Bitmaps.fitScreen(bitmap, maxW, maxH), null, name)
         }
         return null
     }
 
     /**
-     * A random library cover, trying up to six albums. Albums whose art the
-     * speaker cannot serve are not tried again.
+     * A random album's cover, trying up to six albums. Only albums are
+     * picked, not playlists or stations, unless there are no albums. Albums
+     * whose art cannot be read are not tried again.
      */
     private fun nextFromLibrary(maxW: Int, maxH: Int): IdleCover? {
-        ensureLibrary()
-        val ip = libraryIp ?: return null
-        val byArt = library.associateBy { it.artPath }
-        for (uri in pickOrder(byArt.keys.filterNot { it in missingArt }).take(6)) {
+        val all = albums()
+        val pool = all.filter { it.kind == AlbumKind.ALBUM }.ifEmpty { all }
+        val byArt = pool.associateBy { it.artPath }
+        var libraryDown = false
+        for (key in pickOrder(byArt.keys.filterNot { it in missingArt }).take(6)) {
+            val album = byArt.getValue(key)
+            if (libraryDown && !album.inCollection) continue
+            val ip = if (album.inCollection) "" else libraryIp ?: continue
             try {
-                val bitmap = Bitmaps.download("http://$ip:${SonosApi.PORT}$uri", maxW, maxH)
+                val bitmap = Bitmaps.download(Bitmaps.coverUrl(album, ip), maxW, maxH)
                 if (bitmap != null) {
-                    lastPick = uri
-                    return IdleCover(bitmap, byArt[uri])
+                    lastPick = key
+                    return IdleCover(bitmap, album)
                 }
-                missingArt += uri
+                missingArt += key
             } catch (e: IOException) {
+                if (album.inCollection) {
+                    missingArt += key
+                    continue
+                }
                 Log.i(TAG, "library speaker $ip unreachable: ${e.message}")
                 library = emptyList()
-                return null
+                // The collection's covers are on the frame: those can still be shown.
+                libraryDown = true
+                continue
             }
         }
         return null
@@ -115,5 +170,17 @@ class IdleCovers(
         private const val LIBRARY_MAX_AGE_MS = 6 * 60 * 60 * 1000L // re-read the library after this
         /** File extensions of cover folder images. */
         val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+
+        /**
+         * [names] sorted by name, starting with the first after [last], which
+         * comes at the end; [last] need not be one of them any more.
+         */
+        internal fun inNameOrder(names: List<String>, last: String?): List<String> {
+            val order = compareBy(String.CASE_INSENSITIVE_ORDER) { it: String -> it }.thenBy { it }
+            val sorted = names.sortedWith(order)
+            if (last == null) return sorted
+            val (upTo, after) = sorted.partition { order.compare(it, last) <= 0 }
+            return after + upTo
+        }
     }
 }

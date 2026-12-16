@@ -13,13 +13,14 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import se.sonosdisplay.sonos.AlbumKind
 import se.sonosdisplay.sonos.LibraryAlbum
-import se.sonosdisplay.sonos.SonosApi
 
 /**
- * The scrollable grid of all library albums, or of one artist's, opened
- * from the idle screen. Sorted by artist; albums without one, such as
- * compilations, come last. A strip of letters jumps through the artists.
+ * The scrollable grid of all albums, or of one artist's, opened from the
+ * idle screen. Sorted by artist; albums without one, such as compilations,
+ * come last, followed by the collection's playlists and stations. A strip
+ * of letters jumps through the artists and to those sections.
  *
  * @param root the grid's view, from layout album_grid.
  * @param onPick called when an album is tapped.
@@ -103,7 +104,16 @@ class AlbumGrid(
     private fun showAlbums() {
         val name = artist
         albums = if (name == null) allAlbums else albumsBy(name)
-        val count = root.resources.getQuantityString(R.plurals.albums_count, albums.size, albums.size)
+        val res = root.resources
+        val count = AlbumKind.values().mapNotNull { kind ->
+            val n = albums.count { it.kind == kind }
+            val plural = when (kind) {
+                AlbumKind.ALBUM -> R.plurals.albums_count
+                AlbumKind.PLAYLIST -> R.plurals.playlists_count
+                AlbumKind.RADIO -> R.plurals.stations_count
+            }
+            if (n == 0) null else res.getQuantityString(plural, n, n)
+        }.joinToString(" · ").ifEmpty { res.getQuantityString(R.plurals.albums_count, 0, 0) }
         title.text = if (name == null) count else root.resources.getString(R.string.artist_albums, name, count)
         val letters = if (name == null) AlbumShelf.letters(albums) else emptyList()
         letterStarts = letters.map { it.second }
@@ -168,7 +178,7 @@ class AlbumGrid(
         }
     }
 
-    private fun url(album: LibraryAlbum) = "http://$ip:${SonosApi.PORT}${album.artPath}"
+    private fun url(album: LibraryAlbum) = Bitmaps.coverUrl(album, ip)
 
     /** Shows a loaded cover in the tile that waits for it, if one is on screen. */
     private fun onThumb(key: String, bitmap: Bitmap) {
@@ -232,7 +242,11 @@ class AlbumGrid(
             val album = albums[position]
             holder.key = album.artPath
             holder.name.text = album.title
-            holder.artist.text = album.artist.orEmpty()
+            holder.artist.text = when (album.kind) {
+                AlbumKind.PLAYLIST -> root.resources.getString(R.string.kind_playlist)
+                AlbumKind.RADIO -> root.resources.getString(R.string.kind_radio)
+                AlbumKind.ALBUM -> album.artist.orEmpty()
+            }
             val bitmap = thumbs.get(album.artPath)
             holder.cover.setImageBitmap(bitmap)
             if (bitmap == null) thumbs.request(album.artPath, url(album), urgent = true)

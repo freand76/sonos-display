@@ -33,6 +33,13 @@ Sonos system.
   sideways drag then brings in a random album cover to play, and the
   photos return when nothing is played or touched for the pause grace
   period.
+- **Album collection:** without a music library on the speakers, the
+  albums, playlists and radio stations in My Sonos, from Spotify or any
+  other service, are the frame's albums; Spotify links can also be
+  added in the web settings. Check boxes choose what the grid shows:
+  the library, and the albums, playlists and stations in My Sonos.
+  Playlists and stations get their own sections at the end of the
+  grid; idle covers are always albums.
 - **Now playing:** while the selected room plays, its cover art, title,
   artist, album and progress. Radio shows the station logo, the station and
   programme, and the current song when the station sends it. Albums from
@@ -65,8 +72,9 @@ Sonos system.
   a button that restarts the frame (on frames that give apps root;
   also in the web settings).
 - **Web settings:** optionally, the same settings in a browser on any
-  phone or computer on the network, with a live preview of the screen and
-  upload of idle cover images. Off by default.
+  phone or computer on the network, with a live preview of the screen,
+  and tabs for the album collection and for uploading idle images. Off
+  by default.
 - **Off hours:** at night the idle screen goes black with the backlight
   at its minimum. Music that plays is still shown, and a tap shows the
   idle screen for 30 seconds.
@@ -243,12 +251,36 @@ make push-covers COVERS=/path/to/images   # copies to /sdcard/SonosDisplay/image
 ```
 
 The folder path can be changed in settings (e.g. to an SD card). An empty
-or unreadable folder falls back to the library. The images are shown as
-a slideshow; dragging sideways brings in a random album cover to play
-instead (the photos return after the "Back to idle after pause" time
-without a touch), and up or down the album grid, as with library
-covers. With the web settings on, images can also be uploaded and
-deleted from a browser.
+or unreadable folder falls back to the library. The images are shown
+one by one in file-name order, then from the first again, turned
+upright as the camera recorded. Photos close to the screen's shape fill
+it; portrait, square and panorama photos are shown whole over a blurred
+copy of themselves. Dragging sideways brings in
+a random album cover to play instead (the photos return after the "Back
+to idle after pause" time without a touch), and up or down the album
+grid, as with library covers. With the web settings on, images can also be uploaded and
+deleted from a browser, under **Images**.
+
+### 7. Optional: an album collection
+
+Without a music library, the frame uses **My Sonos** as its album
+collection: the albums, playlists and stations you add there in the
+Sonos app show up on the frame by themselves within a few minutes, and
+disappear when removed. Under **Settings → Albums**, check what the
+grid shows: the music library, and the albums, playlists and radio
+stations in My Sonos. All are on at first. Sonos playlists, the ones
+saved in the Sonos app, are not shown.
+
+A Spotify album or playlist can also be added from the web settings:
+under **Album collection**, paste its link (Share → Copy link in
+Spotify). The frame adds it to My Sonos, so it is in the Sonos app too.
+Favorites can be removed there as well. The frame saves every cover, and for Spotify albums reads the
+artist from Spotify's public album page, so albums are filed by artist.
+
+The speakers do not list the tracks of albums and playlists from a
+service: those play in their own order without a track list. Adding
+a link needs the speakers to know the Spotify account, which they show
+once anything from Spotify has been played or added to My Sonos.
 
 ## Using it
 
@@ -282,22 +314,25 @@ deleted from a browser.
 | File | Role |
 |---|---|
 | `sonos/SonosDiscovery.kt` | SSDP search for Sonos `ZonePlayer` devices |
-| `sonos/SonosApi.kt` | SOAP calls: zone groups, transport state, track and media info, playback control, volume, music library browsing and playing albums |
+| `sonos/SonosApi.kt` | SOAP calls: zone groups, transport state, track and media info, playback control, volume, music library browsing, Sonos favorites and playlists, and playing albums and stations |
 | `sonos/RoomFinder.kt` | Lists the rooms and their groups, for both settings pages |
 | `sonos/PlaybackMonitor.kt` | Polls the selected room's group coordinator every 2 s; re-resolves groups and IP addresses when they change |
-| `IdleCovers.kt` | Random idle covers from the library or a folder; albums without art are skipped |
+| `IdleCovers.kt` | Random idle covers from the library, the album collection or a folder; albums without art are skipped |
+| `AlbumCollection.kt` | The album collection: follows My Sonos, with covers saved on the frame |
 | `MainActivity.kt` | The home screen: idle and now-playing modes, swipes and drags |
 | `PlayPrompt.kt` | The card that offers to play an album, or a finished one again |
 | `PlayingTracks.kt`, `QueueAlbum.kt` | The playing album's track list, "track x of y" and when the album has ended |
 | `TrackList.kt` | The track lists in the play prompt and on the now-playing cover |
 | `AlbumGrid.kt`, `AlbumThumbs.kt` | The grid of all albums, and its covers cached in memory and on disk |
-| `AlbumShelf.kt`, `LetterIndex.kt` | Album order, and the A–Z strip beside the grid |
+| `AlbumShelf.kt`, `LetterIndex.kt` | Album order with playlists and stations last, and the A–Z strip beside the grid |
 | `Busy.kt`, `Ui.kt` | The spinner, and small view helpers |
 | `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings, and updates |
 | `Updater.kt` | Finds the latest GitHub release, downloads and checks its APK, and opens the installer |
 | `ClockView.kt`, `ScreenMaskView.kt` | The clock in its styles, and the corner/edge mask |
 | `Scaler.kt` | Scales the layouts to the screen size |
 | `web/WebServer.kt`, `assets/web/index.html` | The web settings: a small HTTP server (NanoHTTPD) with a JSON API, and the page it serves |
+| `web/CollectionApi.kt` | The web settings' album collection: entries, Spotify links, adding and removing |
+| `sonos/ShareLink.kt` | Spotify share links: what Sonos plays them with, and their title, artist and cover |
 
 Source files are under `app/src/main/java/se/sonosdisplay/`. The selected
 room is stored by its speaker's UUID, so changing IP addresses are handled.

@@ -1,5 +1,6 @@
 package se.sonosdisplay
 
+import se.sonosdisplay.sonos.AlbumKind
 import se.sonosdisplay.sonos.LibraryAlbum
 import java.text.Collator
 import java.text.Normalizer
@@ -11,15 +12,27 @@ object AlbumShelf {
     /** The letter of albums without an artist, such as compilations. */
     const val VARIOUS = "VA"
 
+    /** The mark of the playlists' section, after the albums. */
+    const val PLAYLISTS = "♫"
+
+    /** The mark of the radio stations' section, last. */
+    const val RADIO = "📻"
+
     /**
      * [albums] sorted by artist and title, in Swedish order and ignoring a
      * leading "The"; albums without an artist, such as compilations, last.
+     * Playlists and then radio stations follow, each by name.
      */
     fun sort(albums: List<LibraryAlbum>): List<LibraryAlbum> {
         val collator = Collator.getInstance(Locale("sv"))
         return albums.sortedWith(
-            compareBy<LibraryAlbum> { it.artist.isNullOrBlank() }
-                .thenComparator { a, b -> collator.compare(sortName(a.artist), sortName(b.artist)) }
+            compareBy<LibraryAlbum> { it.kind.ordinal }
+                .thenComparator { a, b ->
+                    if (a.kind != AlbumKind.ALBUM) 0 else compareValues(a.artist.isNullOrBlank(), b.artist.isNullOrBlank())
+                }
+                .thenComparator { a, b ->
+                    if (a.kind != AlbumKind.ALBUM) 0 else collator.compare(sortName(a.artist), sortName(b.artist))
+                }
                 .thenComparator { a, b -> collator.compare(a.title, b.title) },
         )
     }
@@ -29,10 +42,13 @@ object AlbumShelf {
 
     /**
      * The letter [album] is filed under: its artist's first letter, "#" for
-     * digits and signs, [VARIOUS] without an artist. Å, Ä and Ö are letters of
+     * digits and signs, [VARIOUS] without an artist; [PLAYLISTS] and [RADIO]
+     * for the sections of playlists and stations. Å, Ä and Ö are letters of
      * their own, as in Swedish; other accents are filed under the plain letter.
      */
     fun letterOf(album: LibraryAlbum): String {
+        if (album.kind == AlbumKind.PLAYLIST) return PLAYLISTS
+        if (album.kind == AlbumKind.RADIO) return RADIO
         if (album.artist.isNullOrBlank()) return VARIOUS
         val first = sortName(album.artist).trimStart().firstOrNull()?.uppercaseChar() ?: return "#"
         val plain = if (first in "ÅÄÖ") first else Normalizer.normalize(first.toString(), Normalizer.Form.NFD)[0]
