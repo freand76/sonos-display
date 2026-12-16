@@ -356,13 +356,12 @@
                         android:id="@+id/clockStyleGroup"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:orientation="vertical">
 
                         <RadioButton
                             android:id="@+id/clockNixie"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="18dp"
                             android:paddingTop="10dp"
                             android:paddingBottom="10dp"
                             android:text="@string/clock_nixie"
@@ -373,7 +372,6 @@
                             android:id="@+id/clockThin"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="18dp"
                             android:paddingTop="10dp"
                             android:paddingBottom="10dp"
                             android:text="@string/clock_thin"
@@ -384,7 +382,6 @@
                             android:id="@+id/clockLed"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="18dp"
                             android:paddingTop="10dp"
                             android:paddingBottom="10dp"
                             android:text="@string/clock_led"
@@ -395,7 +392,6 @@
                             android:id="@+id/clockFlip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="18dp"
                             android:paddingTop="10dp"
                             android:paddingBottom="10dp"
                             android:text="@string/clock_flip"
