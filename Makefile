@@ -15,7 +15,7 @@ MAIN_ACTIVITY := $(APP_ID)/.MainActivity
 APK := app/build/outputs/apk/debug/app-debug.apk
 RELEASE_APK := app/build/outputs/apk/release/app-release.apk
 COVERS ?= covers
-FRAME_COVERS := /sdcard/SonosDisplay/covers
+FRAME_COVERS := /sdcard/SonosDisplay/images
 # The frame's stock photo app (its home screen) and its firmware updater.
 STOCK_APPS := com.waophoto.smartframe com.waophoto.fota
 

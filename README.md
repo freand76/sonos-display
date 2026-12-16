@@ -234,7 +234,7 @@ images instead, copy them to the frame and select **Settings → Idle covers
 → Images in this folder**:
 
 ```bash
-make push-covers COVERS=/path/to/images   # copies to /sdcard/SonosDisplay/covers
+make push-covers COVERS=/path/to/images   # copies to /sdcard/SonosDisplay/images
 ```
 
 The folder path can be changed in settings (e.g. to an SD card). An empty

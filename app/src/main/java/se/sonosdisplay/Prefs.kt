@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
+import java.io.File
 
 /** The app's settings, stored in shared preferences. */
 class Prefs(context: Context) {
@@ -123,9 +124,24 @@ class Prefs(context: Context) {
             else -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
 
+    /**
+     * Renames the folder that was the default [coverFolder] up to 1.2.1 to
+     * the new default, while no other folder is chosen; needs storage
+     * write permission.
+     */
+    fun moveOldCoverFolder() {
+        if (sp.contains("cover_folder")) return
+        val old = File(OLD_COVER_FOLDER)
+        val new = File(DEFAULT_COVER_FOLDER)
+        if (old.isDirectory && !new.exists()) old.renameTo(new)
+    }
+
     companion object {
         /** Default [coverFolder]. */
-        const val DEFAULT_COVER_FOLDER = "/sdcard/SonosDisplay/covers"
+        const val DEFAULT_COVER_FOLDER = "/sdcard/SonosDisplay/images"
+
+        /** The default [coverFolder] up to version 1.2.1. */
+        private const val OLD_COVER_FOLDER = "/sdcard/SonosDisplay/covers"
 
         /** [playControls]: never shown. */
         const val CONTROLS_OFF = 0
