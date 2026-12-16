@@ -44,7 +44,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * The home screen. Idle: a random shaded cover with a nixie clock. While the
+ * The home screen. Idle: a random shaded cover with a clock. While the
  * selected Sonos room plays: its cover art and track details, on a blurred
  * copy of the cover. Settings changes, also from the web settings, apply at
  * once.
@@ -375,7 +375,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         when (key) {
             "portrait", "upside_down" -> requestedOrientation = prefs.screenOrientation
             "corner_radius_dp" -> mask.reload()
-            "idle_darken_pct", "show_clock" -> applyIdleLook()
+            "idle_darken_pct", "show_clock", "clock_corner", "clock_style", "clock_playing" -> applyIdleLook()
             "play_controls" -> showControls(false, animate = false)
             "brightness_pct" -> applyBrightness()
             "off_hours", "off_start_min", "off_end_min" -> updateOffHours()
@@ -956,7 +956,20 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val filter = shade(255 * (100 - prefs.idleDarkenPct) / 100)
         idleFront.colorFilter = filter
         idleBack.colorFilter = filter
-        findViewById<View>(R.id.clock).visibility = if (prefs.showClock) View.VISIBLE else View.GONE
+        val shown = { on: Boolean -> if (on) View.VISIBLE else View.GONE }
+        val big = findViewById<ClockView>(R.id.clock)
+        val corner = findViewById<ClockView>(R.id.clockCorner)
+        val playing = findViewById<ClockView>(R.id.playingClock)
+        big.visibility = shown(prefs.showClock && !prefs.clockInCorner)
+        corner.visibility = shown(prefs.showClock && prefs.clockInCorner)
+        playing.visibility = shown(prefs.clockWhilePlaying)
+        for (clock in arrayOf(big, corner, playing)) clock.style = prefs.clockStyle
+    }
+
+    /** Puts the idle clocks back above the covers after the covers were reordered. */
+    private fun clocksToFront() {
+        findViewById<View>(R.id.clock).bringToFront()
+        findViewById<View>(R.id.clockCorner).bringToFront()
     }
 
     /**
@@ -1241,7 +1254,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleBack.translationY = 0f
         idleBack.alpha = 0f
         idleBack.bringToFront()
-        findViewById<View>(R.id.clock).bringToFront()
+        clocksToFront()
         dragKey = null
     }
 
@@ -1452,7 +1465,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleBack.setImageBitmap(bitmap)
         idleBack.alpha = 0f
         idleBack.bringToFront()
-        findViewById<View>(R.id.clock).bringToFront()
+        clocksToFront()
         val old = idleFront
         idleBack.animate().alpha(1f).setDuration(if (fast) FADE_MS else if (hasIdleCover) FADE_MS * 2 else FADE_MS)
             .withEndAction { old.setImageDrawable(null) }
@@ -1473,7 +1486,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         new.alpha = 0f
         new.translationX = -slide * width
         new.bringToFront()
-        findViewById<View>(R.id.clock).bringToFront()
+        clocksToFront()
         new.animate().translationX(0f).alpha(1f).setDuration(SLIDE_MS).setInterpolator(DecelerateInterpolator())
         old.animate().translationX(slide * width).alpha(0f).setDuration(SLIDE_MS)
             .setInterpolator(DecelerateInterpolator())

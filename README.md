@@ -15,8 +15,10 @@ Sonos system.
 | ![Album grid sorted by artist, with an A–Z strip at the side](docs/screenshots/album-grid.jpg) | ![Settings screen](docs/screenshots/settings.png) |
 
 - **Idle:** a random album cover from your Sonos music library, zoomed to
-  fill the screen and darkened, with a glowing 24-hour nixie-style clock
-  on top. Tap the screen to play the album of the cover shown in the
+  fill the screen and darkened, with a 24-hour clock on top: large in
+  the middle or small in the bottom-left corner, as glowing nixie
+  tubes, thin or plain numerals, red LEDs or flip cards. It can also
+  show on the now-playing screen. Tap the screen to play the album of the cover shown in the
   selected room (it replaces the room's queue and plays in album order,
   with shuffle and repeat off), to resume what the room
   played before, or to pick another album. The list button on the
@@ -56,7 +58,8 @@ Sonos system.
   speakers cannot be reached; a spinner shows when a tap or swipe waits
   on them for more than a moment.
 - **Settings** on the frame itself: room, Wi-Fi, idle cover source and
-  interval, how much the covers are darkened, the clock on or off, pause
+  interval, how much the covers are darkened, the clock (on or off,
+  size, style and whether it shows while music plays), pause
   grace period, playback controls, corner rounding, orientation (landscape
   or portrait, optionally upside down), brightness and off hours, and
   a button that restarts the frame (on frames that give apps root;
@@ -279,7 +282,7 @@ deleted from a browser.
 | `AlbumShelf.kt`, `LetterIndex.kt` | Album order, and the A–Z strip beside the grid |
 | `Busy.kt`, `Ui.kt` | The spinner, and small view helpers |
 | `SettingsActivity.kt` | Room, Wi-Fi, cover and display settings |
-| `NixieClockView.kt`, `ScreenMaskView.kt` | The clock, and the corner/edge mask |
+| `ClockView.kt`, `ScreenMaskView.kt` | The clock in its styles, and the corner/edge mask |
 | `Scaler.kt` | Scales the layouts to the screen size |
 | `web/WebServer.kt`, `assets/web/index.html` | The web settings: a small HTTP server (NanoHTTPD) with a JSON API, and the page it serves |
 

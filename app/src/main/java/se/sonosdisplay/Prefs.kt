@@ -45,7 +45,22 @@ class Prefs(context: Context) {
         get() = sp.getInt("idle_darken_pct", 50)
         set(v) = sp.edit().putInt("idle_darken_pct", v).apply()
 
-    /** True to show the nixie clock on the idle screen. */
+    /** True to show the clock small in the bottom-left corner of the idle screen, not large in the middle. */
+    var clockInCorner: Boolean
+        get() = sp.getBoolean("clock_corner", false)
+        set(v) = sp.edit().putBoolean("clock_corner", v).apply()
+
+    /** The clock's look: [CLOCK_NIXIE], [CLOCK_THIN], [CLOCK_LED], [CLOCK_FLIP] or [CLOCK_PLAIN]. */
+    var clockStyle: Int
+        get() = sp.getInt("clock_style", CLOCK_NIXIE)
+        set(v) = sp.edit().putInt("clock_style", v).apply()
+
+    /** True to show the clock also on the now-playing screen, small in the bottom-left corner. */
+    var clockWhilePlaying: Boolean
+        get() = sp.getBoolean("clock_playing", false)
+        set(v) = sp.edit().putBoolean("clock_playing", v).apply()
+
+    /** True to show the clock on the idle screen. */
     var showClock: Boolean
         get() = sp.getBoolean("show_clock", true)
         set(v) = sp.edit().putBoolean("show_clock", v).apply()
@@ -142,6 +157,21 @@ class Prefs(context: Context) {
 
         /** The default [coverFolder] up to version 1.2.1. */
         private const val OLD_COVER_FOLDER = "/sdcard/SonosDisplay/covers"
+
+        /** [clockStyle]: glowing orange nixie tubes. */
+        const val CLOCK_NIXIE = 0
+
+        /** [clockStyle]: thin white numerals. */
+        const val CLOCK_THIN = 1
+
+        /** [clockStyle]: red seven-segment LEDs. */
+        const val CLOCK_LED = 2
+
+        /** [clockStyle]: flip-clock cards. */
+        const val CLOCK_FLIP = 3
+
+        /** [clockStyle]: plain white numerals in an ordinary font. */
+        const val CLOCK_PLAIN = 4
 
         /** [playControls]: never shown. */
         const val CONTROLS_OFF = 0

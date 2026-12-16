@@ -111,6 +111,17 @@ class SettingsActivity : AppCompatActivity() {
         val showClock = findViewById<CheckBox>(R.id.showClock)
         showClock.isChecked = prefs.showClock
         showClock.setOnCheckedChangeListener { _, checked -> prefs.showClock = checked }
+        val sizeGroup = findViewById<RadioGroup>(R.id.clockSizeGroup)
+        sizeGroup.check(if (prefs.clockInCorner) R.id.clockCorner else R.id.clockLarge)
+        sizeGroup.setOnCheckedChangeListener { _, checkedId -> prefs.clockInCorner = checkedId == R.id.clockCorner }
+        // In the order of the Prefs.CLOCK_* values.
+        val styleIds = listOf(R.id.clockNixie, R.id.clockThin, R.id.clockLed, R.id.clockFlip, R.id.clockPlain)
+        val styleGroup = findViewById<RadioGroup>(R.id.clockStyleGroup)
+        styleGroup.check(styleIds[prefs.clockStyle.coerceIn(styleIds.indices)])
+        styleGroup.setOnCheckedChangeListener { _, checkedId -> prefs.clockStyle = styleIds.indexOf(checkedId) }
+        val whilePlaying = findViewById<CheckBox>(R.id.clockWhilePlaying)
+        whilePlaying.isChecked = prefs.clockWhilePlaying
+        whilePlaying.setOnCheckedChangeListener { _, checked -> prefs.clockWhilePlaying = checked }
         bindSeek(R.id.brightnessSeek, R.id.brightnessLabel,
             { if (it == 0) getString(R.string.brightness_system) else getString(R.string.brightness, "$it %") },
             toValue = { it * 5 }, toProgress = { it / 5 }, get = { prefs.brightnessPct }) {

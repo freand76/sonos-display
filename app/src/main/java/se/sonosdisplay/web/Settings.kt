@@ -15,6 +15,9 @@ internal object Settings {
         .put("idleIntervalMin", prefs.idleIntervalMin)
         .put("idleDarkenPct", prefs.idleDarkenPct)
         .put("showClock", prefs.showClock)
+        .put("clockInCorner", prefs.clockInCorner)
+        .put("clockStyle", prefs.clockStyle)
+        .put("clockWhilePlaying", prefs.clockWhilePlaying)
         .put("portrait", prefs.portrait)
         .put("upsideDown", prefs.upsideDown)
         .put("brightnessPct", prefs.brightnessPct)
@@ -43,6 +46,9 @@ internal object Settings {
         json.number("idleIntervalMin", 1, 30, 1) { prefs.idleIntervalMin = it }
         json.number("idleDarkenPct", 0, 90, 5) { prefs.idleDarkenPct = it }
         json.bool("showClock") { prefs.showClock = it }
+        json.bool("clockInCorner") { prefs.clockInCorner = it }
+        json.number("clockStyle", Prefs.CLOCK_NIXIE, Prefs.CLOCK_PLAIN, 1) { prefs.clockStyle = it }
+        json.bool("clockWhilePlaying") { prefs.clockWhilePlaying = it }
         json.bool("portrait") { prefs.portrait = it }
         json.bool("upsideDown") { prefs.upsideDown = it }
         json.number("brightnessPct", 0, 100, 5) { prefs.brightnessPct = it }

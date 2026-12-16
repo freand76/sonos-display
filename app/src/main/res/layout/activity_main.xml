@@ -5,7 +5,7 @@
     android:background="@android:color/black">
 
     <!-- Idle: a random cover zoomed to fill the screen (cropped, never stretched),
-         shaded, with the nixie clock on top. -->
+         shaded, with the clock on top. -->
     <FrameLayout
         android:id="@+id/idleLayer"
         android:layout_width="match_parent"
@@ -27,11 +27,21 @@
             android:importantForAccessibility="no"
             android:scaleType="centerCrop" />
 
-        <se.sonosdisplay.NixieClockView
+        <se.sonosdisplay.ClockView
             android:id="@+id/clock"
             android:layout_width="960dp"
             android:layout_height="380dp"
             android:layout_gravity="center" />
+
+        <!-- The clock when set to the corner instead. -->
+        <se.sonosdisplay.ClockView
+            android:id="@+id/clockCorner"
+            android:layout_width="340dp"
+            android:layout_height="134dp"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="36dp"
+            android:layout_marginBottom="24dp"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Now playing: track details on the left, cover on the right. -->
@@ -47,6 +57,16 @@
             android:layout_height="match_parent"
             android:importantForAccessibility="no"
             android:scaleType="centerCrop" />
+
+        <!-- The clock on the now-playing screen, when set to show there. -->
+        <se.sonosdisplay.ClockView
+            android:id="@+id/playingClock"
+            android:layout_width="340dp"
+            android:layout_height="134dp"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="36dp"
+            android:layout_marginBottom="24dp"
+            android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"

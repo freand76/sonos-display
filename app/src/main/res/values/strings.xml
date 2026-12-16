@@ -41,6 +41,14 @@
     <string name="upside_down">Upside down</string>
     <string name="idle_darken">Darken covers %1$s</string>
     <string name="show_clock">Show the clock</string>
+    <string name="clock_large">Large, in the middle</string>
+    <string name="clock_corner">Small, bottom left</string>
+    <string name="clock_nixie">Nixie</string>
+    <string name="clock_thin">Thin</string>
+    <string name="clock_led">LED</string>
+    <string name="clock_flip">Flip</string>
+    <string name="clock_plain">Plain</string>
+    <string name="clock_while_playing">Show the clock while music plays</string>
     <string name="cd_volume_down">Volume down</string>
     <string name="cd_volume_up">Volume up</string>
     <string name="cd_previous">Previous track</string>

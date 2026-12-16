@@ -90,6 +90,18 @@
     <label for="idleDarkenPct">Darken covers <span data-out="idleDarkenPct"></span> %</label>
     <input type="range" id="idleDarkenPct" min="0" max="90" step="5">
     <label class="check"><input type="checkbox" id="showClock"> Show the clock</label>
+    <div class="row">
+      <label class="check"><input type="radio" name="clockInCorner" value="false"> Large, in the middle</label>
+      <label class="check"><input type="radio" name="clockInCorner" value="true"> Small, bottom left</label>
+    </div>
+    <div class="row">
+      <label class="check"><input type="radio" name="clockStyle" value="0"> Nixie</label>
+      <label class="check"><input type="radio" name="clockStyle" value="1"> Thin</label>
+      <label class="check"><input type="radio" name="clockStyle" value="2"> LED</label>
+      <label class="check"><input type="radio" name="clockStyle" value="3"> Flip</label>
+      <label class="check"><input type="radio" name="clockStyle" value="4"> Plain</label>
+    </div>
+    <label class="check"><input type="checkbox" id="clockWhilePlaying"> Show the clock while music plays</label>
   </section>
 
   <section>
@@ -197,9 +209,11 @@ function render() {
     $(key).value = s[key];
     document.querySelector(`[data-out=${key}]`).textContent = rangeText(key, s[key]);
   }
-  for (const key of ["showClock", "upsideDown", "offHours"]) $(key).checked = s[key];
+  for (const key of ["showClock", "clockWhilePlaying", "upsideDown", "offHours"]) $(key).checked = s[key];
   document.querySelector(`input[name=orientation][value=${s.portrait ? "portrait" : "landscape"}]`).checked = true;
   document.querySelector(`input[name=playControls][value="${s.playControls}"]`).checked = true;
+  document.querySelector(`input[name=clockInCorner][value="${s.clockInCorner}"]`).checked = true;
+  document.querySelector(`input[name=clockStyle][value="${s.clockStyle}"]`).checked = true;
   $("offStartMin").value = s.offStartMin;
   $("offEndMin").value = s.offEndMin;
   $("offStartMin").disabled = $("offEndMin").disabled = !s.offHours;
@@ -218,7 +232,7 @@ function bindForm() {
     });
     input.addEventListener("change", () => save({ [key]: Number(input.value) }));
   }
-  for (const key of ["showClock", "upsideDown", "offHours"]) {
+  for (const key of ["showClock", "clockWhilePlaying", "upsideDown", "offHours"]) {
     $(key).addEventListener("change", () => save({ [key]: $(key).checked }));
   }
   document.querySelectorAll("input[name=source]").forEach((r) =>
@@ -227,6 +241,10 @@ function bindForm() {
     r.addEventListener("change", () => save({ portrait: r.value === "portrait" })));
   document.querySelectorAll("input[name=playControls]").forEach((r) =>
     r.addEventListener("change", () => save({ playControls: Number(r.value) })));
+  document.querySelectorAll("input[name=clockInCorner]").forEach((r) =>
+    r.addEventListener("change", () => save({ clockInCorner: r.value === "true" })));
+  document.querySelectorAll("input[name=clockStyle]").forEach((r) =>
+    r.addEventListener("change", () => save({ clockStyle: Number(r.value) })));
   $("coverFolder").addEventListener("change", () => save({ coverFolder: $("coverFolder").value }).then(loadCovers));
   $("reboot").addEventListener("click", reboot);
 }

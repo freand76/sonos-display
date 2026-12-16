@@ -222,6 +222,105 @@
                         android:textColor="@color/text_primary"
                         android:textSize="20sp" />
 
+                    <RadioGroup
+                        android:id="@+id/clockSizeGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <RadioButton
+                            android:id="@+id/clockLarge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="28dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/clock_large"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+
+                        <RadioButton
+                            android:id="@+id/clockCorner"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/clock_corner"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+                    </RadioGroup>
+
+                    <RadioGroup
+                        android:id="@+id/clockStyleGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <RadioButton
+                            android:id="@+id/clockNixie"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="18dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/clock_nixie"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+
+                        <RadioButton
+                            android:id="@+id/clockThin"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="18dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/clock_thin"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+
+                        <RadioButton
+                            android:id="@+id/clockLed"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="18dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/clock_led"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+
+                        <RadioButton
+                            android:id="@+id/clockFlip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="18dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/clock_flip"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+
+                        <RadioButton
+                            android:id="@+id/clockPlain"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/clock_plain"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp" />
+                    </RadioGroup>
+
+                    <CheckBox
+                        android:id="@+id/clockWhilePlaying"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp"
+                        android:text="@string/clock_while_playing"
+                        android:textColor="@color/text_primary"
+                        android:textSize="20sp" />
+
                     <TextView style="@style/SettingsSection" android:text="@string/section_display" />
 
                     <RadioGroup
