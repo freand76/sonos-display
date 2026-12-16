@@ -56,6 +56,7 @@
     color: var(--text2); margin-top: 14px;
   }
   .drop.over { border-color: var(--accent); color: var(--text); }
+  h1 .version { color: var(--dim); font-size: 16px; font-weight: normal; margin-left: 8px; }
   footer { color: var(--dim); font-size: 14px; text-align: center; }
   #toast {
     position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #333;
@@ -66,7 +67,7 @@
 </head>
 <body>
 <main>
-  <h1>Sonos Display</h1>
+  <h1>Sonos Display <span class="version" id="version"></span></h1>
 
   <section>
     <h2>On the screen</h2>
@@ -379,6 +380,7 @@ async function refreshScreen() {
     }
     const wifi = s.wifi ? ` · Wi-Fi ${s.wifi.ssid}, signal ${s.wifi.level}/4, ${s.wifi.ip}` : "";
     $("footer").textContent = `Sonos Display ${s.version}${wifi}`;
+    $("version").textContent = "version " + s.version;
   } catch (e) {
     $("nowText").textContent = "The frame does not answer.";
   }

@@ -21,12 +21,20 @@
             android:paddingEnd="48dp">
 
             <TextView
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:text="@string/settings"
                 android:textColor="@color/text_primary"
                 android:textSize="32sp" />
+
+            <TextView
+                android:id="@+id/versionLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_weight="1"
+                android:textColor="@color/text_dim"
+                android:textSize="18sp" />
 
             <Button
                 android:id="@+id/doneButton"

@@ -272,7 +272,8 @@ deleted from a browser.
   starts with the new version and its settings. As Android asks on the
   frame's screen, updates are not offered in the web settings. The
   installer needs *Unknown sources* allowed in Android's security settings,
-  as it already is when the app was installed with adb.
+  as it already is when the app was installed with adb. The settings screen
+  and the web settings show the installed version at the top.
 - **Screen edges:** rounded corners and a soft fade along all edges hide
   uneven backlight at the panel's edges; the rounding is adjustable.
 

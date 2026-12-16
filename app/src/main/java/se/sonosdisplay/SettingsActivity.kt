@@ -233,6 +233,7 @@ class SettingsActivity : AppCompatActivity() {
         val status = findViewById<TextView>(R.id.updateStatus)
         val button = findViewById<Button>(R.id.updateButton)
         status.text = getString(R.string.update_version, updater.currentVersion)
+        findViewById<TextView>(R.id.versionLabel).text = getString(R.string.update_version, updater.currentVersion)
         updateWorker.execute { updater.cleanUp() }
         var found: Release? = null
         fun later(action: () -> Unit) = runOnUiThread { if (!isDestroyed) action() }
