@@ -671,17 +671,24 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     }
 
     /**
-     * Shows the prompt for the album of the idle cover, or hides it. Nothing
-     * is shown for folder images or before a room is chosen.
+     * Shows the prompt for the album of the idle cover, or over a folder
+     * image the prompt to continue what the room would resume; or hides it.
+     * Nothing is shown before a room is chosen.
      */
     private fun showPlayPrompt(show: Boolean) {
         val album = shownAlbum
-        if (!show || album == null || prefs.roomName == null || mode != Mode.IDLE) return playPrompt.hide()
+        val room = prefs.roomName
+        if (!show || room == null || mode != Mode.IDLE) return playPrompt.hide()
         // While the room plays it offers the way back to it instead.
         val playing = if (playingNow) {
             lastUpdate?.track?.let { it to (playingCover.drawable as? BitmapDrawable)?.bitmap }
         } else {
             null
+        }
+        if (album == null) {
+            return playPrompt.openResume(room, playing) {
+                mode == Mode.IDLE && shownAlbum == null && !albumGrid.isShown && !offHoursDark
+            }
         }
         playPrompt.open(album, shownCover, playing, resume = !playingNow)
     }

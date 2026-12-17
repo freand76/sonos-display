@@ -69,6 +69,8 @@ class PlayPrompt(
     private var album: LibraryAlbum? = null
     /** The finished album offered again, or null. */
     private var finished: FinishedAlbum? = null
+    /** True while the prompt offers to continue what the room would resume. */
+    private var resuming = false
     /** Counts prompts opened, so a late answer for an earlier one is dropped. */
     private var serial = 0
     /** Counts track lists asked for, so a late one is dropped. */
@@ -94,10 +96,16 @@ class PlayPrompt(
         anotherButton.setOnClickListener { onAnother() }
         prompt.findViewById<View>(R.id.promptBrowse).setOnClickListener { onBrowse() }
         playButton.setOnClickListener {
+            if (resuming) {
+                hide()
+                return@setOnClickListener onContinue()
+            }
             val again = finished?.tracks?.firstOrNull()
             if (again != null) playQueue(again.queueNumber) else playAlbum(null)
         }
         artistView.setOnClickListener {
+            // In the resume card it names the track's artist with its position, or a station.
+            if (resuming || album == null && finished == null) return@setOnClickListener
             val name = artistView.text?.toString()
             if (!name.isNullOrBlank()) onArtist(name)
         }
@@ -137,9 +145,11 @@ class PlayPrompt(
         prompt.animate().cancel()
         album = null
         finished = done
+        resuming = false
         serial++
         showTracks(false)
         label.setText(R.string.album_finished)
+        playButton.visibility = View.VISIBLE
         tracksButton.visibility = View.VISIBLE
         albumView.text = done.album.orEmpty()
         setText(artistView, done.artist)
@@ -151,10 +161,78 @@ class PlayPrompt(
         present()
     }
 
+    /**
+     * Over a photo: offers [playing], what the room plays now, with its art;
+     * else asks whether to continue what the room in [room] would resume,
+     * once read from the speaker, or says there is nothing to continue.
+     * Another album and the album grid are offered either way. A late
+     * answer is shown only while [stillWanted]; none is shown when the
+     * speaker could not be asked.
+     */
+    fun openResume(room: String, playing: Pair<Track, Bitmap?>?, stillWanted: () -> Boolean) {
+        handler.removeCallbacks(autoHide)
+        prompt.animate().cancel()
+        // A card still fading out would otherwise stay, as the fade's end no longer hides it.
+        if (!isOpen) prompt.visibility = View.GONE
+        val asked = ++serial
+        if (playing != null) return showResume(playing, room, isPlaying = true)
+        val artPx = res.displayMetrics.widthPixels / 3
+        var answered = false
+        var found: Pair<Track, Bitmap?>? = null
+        monitor.control({ ip ->
+            SonosApi.resumable(ip)?.let { it to it.artUrl?.let { url -> Bitmaps.download(url, artPx, artPx) } }
+        }, onEnd = busy.begin().let { end ->
+            {
+                end()
+                if (answered && asked == serial && stillWanted()) showResume(found, room, isPlaying = false)
+            }
+        }) {
+            answered = true
+            found = it
+        }
+    }
+
+    /**
+     * Fills the prompt with [found], what the room would resume or with
+     * [isPlaying] plays now, or with nothing to continue, and shows it.
+     */
+    private fun showResume(found: Pair<Track, Bitmap?>?, room: String, isPlaying: Boolean) {
+        album = null
+        finished = null
+        resuming = found != null
+        showTracks(false)
+        showContinue(null)
+        tracksButton.visibility = View.GONE
+        anotherButton.isEnabled = true
+        roomView.text = res.getString(R.string.in_room, room)
+        playButton.visibility = if (found != null) View.VISIBLE else View.GONE
+        if (found == null) {
+            label.setText(R.string.nothing_to_continue)
+            albumView.setText(R.string.pick_an_album)
+            setText(artistView, null)
+            coverView.setImageBitmap(null)
+        } else {
+            val (track, art) = found
+            label.setText(if (isPlaying) R.string.keep_listening else R.string.continue_question)
+            playButton.contentDescription = res.getString(if (isPlaying) R.string.cd_now_playing_back else R.string.play)
+            albumView.text = track.title
+            val by = (if (track.isStream) track.album else track.artist).orEmpty()
+            setText(
+                artistView,
+                if (isPlaying || track.isStream || track.positionSec <= 0) by
+                else res.getString(R.string.continue_at, by, clockTime(track.positionSec)).removePrefix(" · "),
+            )
+            coverView.setImageBitmap(art)
+        }
+        present()
+    }
+
     /** Puts [album] and its [cover] in the prompt in place of the album asked about. */
     fun setAlbum(album: LibraryAlbum, cover: Bitmap?) {
         this.album = album
         finished = null
+        resuming = false
+        playButton.visibility = View.VISIBLE
         anotherButton.isEnabled = true
         showTracks(false)
         label.setText(
@@ -196,11 +274,13 @@ class PlayPrompt(
     fun hide() {
         handler.removeCallbacks(autoHide)
         prompt.animate().cancel()
+        // Also drops a prompt still waiting for the speaker.
+        serial++
         if (!isShown) return
         isOpen = false
         album = null
         finished = null
-        serial++
+        resuming = false
         tracksSerial++
         prompt.animate().alpha(0f).setDuration(CONTROLS_FADE_MS).withEndAction { prompt.visibility = View.GONE }
     }

@@ -30,7 +30,8 @@ Sonos system.
   the play prompt or on the now-playing screen shows only their albums.
   Optionally the idle screen shows your own photos from a folder
   instead (for example an SD card), changing at the same interval; a
-  sideways drag then brings in a random album cover to play, and the
+  tap on a photo offers to continue what the room last played, a
+  sideways drag brings in a random album cover to play, and the
   photos return when nothing is played or touched for the pause grace
   period.
 - **Album collection:** without a music library on the speakers, the
