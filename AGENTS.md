@@ -1,7 +1,8 @@
 # Notes for agents
 
 Sonos Display: a Kotlin Android app that turns a cheap photo frame into a
-Sonos now-playing display. See README.md for features and setup.
+Sonos now-playing display. See README.md, and docs/ for features, setup
+and building.
 
 ## Constraints
 
