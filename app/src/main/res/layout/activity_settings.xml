@@ -245,16 +245,6 @@
                             android:textSize="20sp" />
                     </RadioGroup>
 
-                    <EditText
-                        android:id="@+id/folderEdit"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:imeOptions="actionDone"
-                        android:inputType="textUri"
-                        android:singleLine="true"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-
                     <TextView
                         android:id="@+id/folderStatus"
                         style="@style/SettingsText"

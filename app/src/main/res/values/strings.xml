@@ -26,7 +26,7 @@
     <string name="albums_hint">What the album grid shows; the idle covers come from the albums. Add to My Sonos in the Sonos app or in the web settings.</string>
     <string name="section_covers">Idle covers</string>
     <string name="source_library">Album covers</string>
-    <string name="source_folder">Images in this folder:</string>
+    <string name="source_folder">Your images</string>
     <plurals name="folder_count">
         <item quantity="one">%1$d image in the folder</item>
         <item quantity="other">%1$d images in the folder</item>

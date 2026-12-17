@@ -245,14 +245,16 @@ stays offline until Wi-Fi is turned on by hand. Rebooting is safe.
 
 By default idle covers come from the Sonos music library. To use your own
 images instead, copy them to the frame and select **Settings → Idle covers
-→ Images in this folder**:
+→ Your images**:
 
 ```bash
-make push-covers COVERS=/path/to/images   # copies to /sdcard/SonosDisplay/images
+make push-covers COVERS=/path/to/images   # copies to /sdcard/Pictures/SonosDisplay
 ```
 
-The folder path can be changed in settings (e.g. to an SD card). An empty
-or unreadable folder falls back to the library. The images are shown
+The folder is fixed: `Pictures/SonosDisplay` is where Android 11 and
+newer still let the app save uploaded images. Images in the folder of
+earlier versions (`SonosDisplay/images`) must be moved there by hand.
+An empty or unreadable folder falls back to the library. The images are shown
 one by one in file-name order, then from the first again, turned
 upright as the camera recorded. Photos close to the screen's shape fill
 it; portrait, square and panorama photos are shown whole over a blurred

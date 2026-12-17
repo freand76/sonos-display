@@ -10,10 +10,8 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -48,7 +46,6 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var roomGroup: RadioGroup
     private lateinit var searchButton: Button
     private lateinit var wifiStatus: TextView
-    private lateinit var folderEdit: EditText
     private lateinit var folderStatus: TextView
     private var rows: List<RoomRow> = emptyList()
     private var backOverlay: View? = null
@@ -65,7 +62,6 @@ class SettingsActivity : AppCompatActivity() {
         roomGroup = findViewById(R.id.roomGroup)
         searchButton = findViewById(R.id.searchButton)
         wifiStatus = findViewById(R.id.wifiStatus)
-        folderEdit = findViewById(R.id.folderEdit)
         folderStatus = findViewById(R.id.folderStatus)
 
         findViewById<View>(R.id.doneButton).setOnClickListener { finish() }
@@ -86,17 +82,9 @@ class SettingsActivity : AppCompatActivity() {
 
         val sourceGroup = findViewById<RadioGroup>(R.id.sourceGroup)
         sourceGroup.check(if (prefs.useCoverFolder) R.id.sourceFolder else R.id.sourceLibrary)
-        folderEdit.isEnabled = prefs.useCoverFolder
         sourceGroup.setOnCheckedChangeListener { _, checkedId ->
             prefs.useCoverFolder = checkedId == R.id.sourceFolder
-            folderEdit.isEnabled = prefs.useCoverFolder
             updateFolderStatus()
-        }
-
-        folderEdit.setText(prefs.coverFolder)
-        folderEdit.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) saveFolder()
-            false
         }
 
         val orientationGroup = findViewById<RadioGroup>(R.id.orientationGroup)
@@ -164,10 +152,6 @@ class SettingsActivity : AppCompatActivity() {
         updateFolderStatus()
     }
 
-    override fun onPause() {
-        saveFolder()
-        super.onPause()
-    }
 
     override fun onDestroy() {
         removeBackOverlay()
@@ -466,13 +450,6 @@ class SettingsActivity : AppCompatActivity() {
     private fun removeBackOverlay() {
         backOverlay?.let { runCatching { windowManager.removeView(it) } }
         backOverlay = null
-    }
-
-    /** Saves the entered cover folder. */
-    private fun saveFolder() {
-        val folder = folderEdit.text.toString().trim()
-        if (folder.isNotEmpty() && folder != prefs.coverFolder) prefs.coverFolder = folder
-        updateFolderStatus()
     }
 
     /** Shows whether the cover folder is used, readable and how many images it has. */

@@ -125,8 +125,7 @@
   <section>
     <h2>Idle covers</h2>
     <label class="check"><input type="radio" name="source" value="library"> Album covers</label>
-    <label class="check"><input type="radio" name="source" value="folder"> Images in this folder:</label>
-    <input type="text" id="coverFolder" spellcheck="false">
+    <label class="check"><input type="radio" name="source" value="folder"> Your images</label>
     <p class="hint">Add and remove the images under Images above.</p>
     <label for="idleIntervalMin">Change cover every <span data-out="idleIntervalMin"></span> min</label>
     <input type="range" id="idleIntervalMin" min="1" max="30" step="1">
@@ -318,8 +317,6 @@ const CHECKS = ["albumsLibrary", "albumsFavorites", "albumsPlaylists", "albumsSt
 function render() {
   const s = settings;
   document.querySelector(`input[name=source][value=${s.useCoverFolder ? "folder" : "library"}]`).checked = true;
-  if (document.activeElement !== $("coverFolder")) $("coverFolder").value = s.coverFolder;
-  $("coverFolder").disabled = !s.useCoverFolder;
   for (const key of ["idleIntervalMin", "idleDarkenPct", "brightnessPct", "pauseGraceSec", "cornerRadiusDp"]) {
     $(key).value = s[key];
     document.querySelector(`[data-out=${key}]`).textContent = rangeText(key, s[key]);
@@ -360,7 +357,6 @@ function bindForm() {
     r.addEventListener("change", () => save({ clockInCorner: r.value === "true" })));
   document.querySelectorAll("input[name=clockStyle]").forEach((r) =>
     r.addEventListener("change", () => save({ clockStyle: Number(r.value) })));
-  $("coverFolder").addEventListener("change", () => save({ coverFolder: $("coverFolder").value }).then(loadCovers));
   $("reboot").addEventListener("click", reboot);
 }
 
@@ -413,7 +409,7 @@ async function loadCovers() {
   const grid = $("covers");
   try {
     const { folder, writable, covers } = await api("/api/covers");
-    const use = settings.useCoverFolder ? "" : " They are shown only when “Images in this folder” is chosen under Settings → Idle covers.";
+    const use = settings.useCoverFolder ? "" : " They are shown only when “Your images” is chosen under Settings → Idle covers.";
     $("coverInfo").textContent = covers.length + (covers.length === 1 ? " image in " : " images in ") + folder + "." + use;
     $("pick").disabled = !writable;
     if (!writable) $("uploadStatus").textContent = "The app may not write to storage; allow it on the frame.";
