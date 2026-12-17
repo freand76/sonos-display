@@ -150,8 +150,10 @@ class IdleCovers(
         if (library.isNotEmpty() && now - libraryLoadedAt < LIBRARY_MAX_AGE_MS) return
         // An empty or unreachable library, as on frames without one, is not asked again at every cover.
         if (library.isEmpty() && libraryTriedAt != 0L && now - libraryTriedAt < EMPTY_RETRY_MS) return
+        // Before a speaker is known there was nothing to ask: no wait then.
+        val ips = speakerIps().takeIf { it.isNotEmpty() } ?: return
         libraryTriedAt = now
-        for (ip in speakerIps()) {
+        for (ip in ips) {
             try {
                 library = SonosApi.libraryAlbums(ip)
                 libraryIp = ip
