@@ -58,6 +58,41 @@ class SonosApiTest {
     }
 
     @Test
+    fun splitsSiriusXmTaggedText() {
+        assertEquals(
+            SonosApi.StreamText("I Know What I Like (In Your Wardrobe)", "Genesis", "Selling England by the Pound"),
+            SonosApi.parseStreamContent(
+                "TYPE=SNG|TITLE I Know What I Like (In Your Wardrobe)|ARTIST Genesis|ALBUM Selling England by the Pound",
+            ),
+        )
+        assertEquals(
+            SonosApi.StreamText("Song - Live", "AC/DC", null),
+            SonosApi.parseStreamContent("BR P|TYPE=SNG|TITLE Song - Live|ARTIST AC/DC|ALBUM "),
+        )
+        assertEquals(SonosApi.StreamText(null, null, null), SonosApi.parseStreamContent("TYPE=SPOT|TITLE |ARTIST "))
+    }
+
+    @Test
+    fun keepsSongArtForSiriusXm() {
+        val meta = didl(
+            "<item id=\"-1\" parentID=\"-1\"><dc:title>x</dc:title>" +
+                "<upnp:albumArtURI>https://art.example/cover.jpg</upnp:albumArtURI>" +
+                "<r:streamContent>TYPE=SNG|TITLE Song|ARTIST Singer|ALBUM Record</r:streamContent></item>",
+        )
+        val resp = envelope(
+            "GetPositionInfo",
+            "<Track>1</Track><TrackDuration>0:00:00</TrackDuration><TrackMetaData>${esc(meta)}</TrackMetaData>" +
+                "<TrackURI>x-sonosapi-hls:channel-linear:x?sid=37</TrackURI><RelTime>0:00:10</RelTime>",
+        )
+        val track = SonosApi.parsePositionInfo("10.0.0.2", resp)
+        assertTrue(track.isStream)
+        assertEquals("Song", track.title)
+        assertEquals("Singer", track.artist)
+        assertEquals("Record", track.album)
+        assertEquals("https://art.example/cover.jpg", track.artUrl)
+    }
+
+    @Test
     fun numbersQueueTracksCountingEverythingQueued() {
         val result = didl(
             item("One", "Album", "A/01.m4a") +
