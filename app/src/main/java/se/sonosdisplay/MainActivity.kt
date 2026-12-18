@@ -500,10 +500,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
      */
     private fun albumEnded(track: Track) = mode == Mode.PLAYING && !browsing && playingTracks.playedThrough(track)
 
-    /** Keeps the cover of the album that just ended on the idle screen and offers to play it again. */
+    /**
+     * Offers to play the album that just ended again: over its cover on the
+     * idle screen, or with the photos from a tap on the next photo.
+     */
     private fun showAlbumFinished(track: Track) {
         val art = (playingCover.drawable as? BitmapDrawable)?.bitmap
         finished = FinishedAlbum(track.album, QueueAlbum.albumArtist(track), art, playingTracks.run)
+        if (prefs.useCoverFolder) return setMode(Mode.IDLE)
         showPlayingCoverIdle(track.artUrl)
         if (playingCoverShown) showFinishedPrompt()
     }
@@ -567,7 +571,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleLayer.setOnClickListener {
             when {
                 browsing && playingCoverShown -> stopBrowsing()
-                finished != null && playingCoverShown -> showFinishedPrompt()
+                // Over a photo too: the photos come back at once when an album ends.
+                finished != null && (playingCoverShown || prefs.useCoverFolder && shownAlbum == null) ->
+                    showFinishedPrompt()
                 !hasIdleCover -> promptWhenCoverShown()
                 else -> showPlayPrompt(true)
             }

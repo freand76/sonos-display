@@ -40,7 +40,8 @@ portrait, square and panorama photos are shown whole over a blurred copy
 of themselves. Photos are turned upright as the camera recorded them.
 
 - **Tap a photo** to continue what the room last played, or to pick an
-  album.
+  album. When an album played to its end, the photos come back at once
+  and a tap offers to play it again.
 - **Drag sideways** to bring in a random album cover to play. The photos
   return when nothing is played or touched for a while.
 - **Drag up or down** for the album grid, as with covers.
