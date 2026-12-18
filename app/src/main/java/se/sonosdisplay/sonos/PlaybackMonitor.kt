@@ -189,7 +189,7 @@ class PlaybackMonitor(
             title = track.title ?: name,
             album = listOfNotNull(name?.takeIf { it != track.title }, track.album)
                 .joinToString(" · ").ifEmpty { null },
-            artUrl = station?.artUrl,
+            artUrl = track.artUrl ?: station?.artUrl,
         )
     }
 
