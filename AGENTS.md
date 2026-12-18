@@ -20,8 +20,9 @@ and building.
   only. Every target that installs the app runs the tests first.
 - Release builds are signed via `SIGNING_*` environment variables; without
   them the APK is unsigned. Never commit a keystore or password.
-- Release: push a tag `vX.Y.Z` on `main`; CI tests, builds, signs and
-  publishes it. Version codes come from the CI run number.
+- Release: push an annotated tag `vX.Y.Z` (`git tag -a`) on `main`; CI
+  tests, builds, signs and publishes it. Version codes come from the CI
+  run number.
 - Pure logic goes in testable objects (`AlbumShelf`, `QueueAlbum`,
   `SonosApi` parsers) with tests in `app/src/test`.
 
