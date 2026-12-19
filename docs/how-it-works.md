@@ -73,11 +73,15 @@ See `web/WebServer.kt` for the full list.
   finds the process with `ps`.
 - Blur mask filters need software rendering before API 28, so the clock
   view uses a software layer.
-- Android 6 trusts only certificate authorities from 2016: album art
-  served over HTTPS from a newer one cannot be loaded and is left out.
-  GitHub's downloads need ISRG Root X1 (Let's Encrypt), which Android
-  added in 7.1, so the app carries that one root
-  (`res/raw/isrg_root_x1.pem`) and trusts it for updates.
+- Android 6 trusts only certificate authorities from 2016, while
+  GitHub's downloads, Spotify's pages and the covers of streaming
+  services may chain to newer roots. The app carries the current roots
+  of the large public CAs (`res/raw/extra_roots.pem`, from Mozilla's
+  list: Let's Encrypt, DigiCert, GlobalSign, Google, Sectigo, Amazon)
+  and trusts them for all HTTPS, after the system's own. A host whose
+  CA is in neither still fails: its covers are left out, and adding its
+  share links fails. To add a root, append its PEM from a current
+  system's certificate store with a comment line naming it.
 
 ## Newer Android
 
