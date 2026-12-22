@@ -40,3 +40,6 @@ build/
 
 # Private notes for Claude Code
 CLAUDE.local.md
+
+# Worktrees that Claude Code makes for its agents.
+.claude/worktrees/
