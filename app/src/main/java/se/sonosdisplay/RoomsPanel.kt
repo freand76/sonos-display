@@ -282,6 +282,8 @@ class RoomsPanel(
         val volume: Int?,
         val onTick: (() -> Unit)?,
         val onStartVolume: () -> Unit,
+        /** False for a row that only keeps its place free. */
+        val visible: Boolean = true,
         val onVolume: (Int) -> Unit,
     )
 
@@ -324,10 +326,12 @@ class RoomsPanel(
                 Scaler.apply(row.view, scale())
             }
         }
+        // Nor does the group's row go from under a held slider when the group is split.
+        if (sliding && rows.zip(specs).any { (row, spec) -> row.spec.visible != spec.visible }) return
         for ((row, spec) in rows.zip(specs)) bind(row, spec)
     }
 
-    /** The rows for what is shown: the group's volume when it has more than one room, then each room. */
+    /** The rows for what is shown: the group's volume, or its empty place while the room is alone, then each room. */
     private fun rowSpecs(): List<RowSpec> {
         val snapshot = shown ?: return emptyList()
         if (prefs.roomUuid == null) return emptyList()
@@ -347,6 +351,9 @@ class RoomsPanel(
                 send("group") { SonosApi.setGroupVolume(coordinatorIp, volume) }
                 shown = shown?.copy(groupVolume = volume)
             }
+        } else if (state.rooms.size > 1) {
+            // Its place is kept, so the rooms do not move when a group is made.
+            specs += RowSpec("group", "", "", R.drawable.ic_volume_up, null, null, {}, visible = false) {}
         }
         for (room in state.rooms) {
             val detail = when {
@@ -374,6 +381,7 @@ class RoomsPanel(
     /** Shows [spec] in [row]; a slider being moved keeps its place. */
     private fun bind(row: Row, spec: RowSpec) {
         row.spec = spec
+        row.view.visibility = if (spec.visible) View.VISIBLE else View.INVISIBLE
         row.name.text = spec.name
         row.detail.text = spec.detail
         row.tick.setImageResource(spec.tick)
