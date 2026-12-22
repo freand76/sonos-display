@@ -94,6 +94,7 @@
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:minHeight="124dp"
             android:orientation="horizontal"
             android:padding="14dp">
 

@@ -71,6 +71,8 @@ class PlayPrompt(
     private var finished: FinishedAlbum? = null
     /** True while the prompt offers to continue what the room would resume. */
     private var resuming = false
+    /** True when the room had something to resume when last asked, or was not asked yet. */
+    private var resumeExpected = true
     /** Counts prompts opened, so a late answer for an earlier one is dropped. */
     private var serial = 0
     /** Counts track lists asked for, so a late one is dropped. */
@@ -117,7 +119,8 @@ class PlayPrompt(
     /**
      * Asks whether to play [album], with its [cover]. The lower row shows
      * [playing], what the room plays now, with its art; or with [resume],
-     * what the room would resume, once read from the speaker.
+     * what the room would resume, once read from the speaker. Its place is
+     * kept free until then, so the card does not grow.
      */
     fun open(album: LibraryAlbum, cover: Bitmap?, playing: Pair<Track, Bitmap?>?, resume: Boolean) {
         handler.removeCallbacks(autoHide)
@@ -129,11 +132,18 @@ class PlayPrompt(
             showContinue(playing, playing = true)
             setText(continueSub, listOfNotNull(playing.first.artist, playing.first.album).joinToString(" · "))
         } else if (resume) {
+            if (resumeExpected) continueGroup.visibility = View.INVISIBLE
             val artPx = res.displayMetrics.widthPixels / 8
             monitor.control({ ip ->
                 SonosApi.resumable(ip)?.let { it to it.artUrl?.let { url -> Bitmaps.download(url, artPx, artPx) } }
             }) { found ->
-                if (asked == serial && isShown) showContinue(found)
+                resumeExpected = found != null
+                if (asked != serial || !isShown) return@control
+                // With nothing to resume the place stays empty: the card does not shrink either.
+                if (found == null) return@control
+                showContinue(found)
+                continueGroup.alpha = 0f
+                continueGroup.animate().alpha(1f).setDuration(CONTROLS_FADE_MS)
             }
         }
         present()
@@ -350,6 +360,8 @@ class PlayPrompt(
      * with its art; hides the choice when there is nothing.
      */
     private fun showContinue(found: Pair<Track, Bitmap?>?, playing: Boolean = false) {
+        continueGroup.animate().cancel()
+        continueGroup.alpha = 1f
         if (found == null) {
             continueGroup.visibility = View.GONE
             return
