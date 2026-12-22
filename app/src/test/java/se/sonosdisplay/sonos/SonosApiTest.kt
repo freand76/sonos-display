@@ -206,4 +206,17 @@ class SonosApiTest {
             SonosApi.largerLogo("http://cdn-radiotime-logos.tunein.com/s1234q.png"),
         )
     }
+
+    @Test
+    fun readsTheHouseholdId() {
+        assertEquals(
+            "Sonos_abc",
+            SonosApi.parseHouseholdId(envelope("GetHouseholdID", "<CurrentHouseholdID>Sonos_abc</CurrentHouseholdID>")),
+        )
+    }
+
+    @Test(expected = java.io.IOException::class)
+    fun aSpeakerNotSetUpHasNoHousehold() {
+        SonosApi.parseHouseholdId(envelope("GetHouseholdID", "<CurrentHouseholdID></CurrentHouseholdID>"))
+    }
 }

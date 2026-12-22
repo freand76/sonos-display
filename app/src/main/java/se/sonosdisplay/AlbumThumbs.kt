@@ -23,10 +23,12 @@ import java.util.concurrent.LinkedBlockingDeque
  * @param onLoaded called on the main thread when a cover was loaded.
  */
 class AlbumThumbs(cacheDir: File, private val onLoaded: (key: String, bitmap: Bitmap) -> Unit) {
-    private val dir = File(cacheDir, "thumbs").apply { mkdirs() }
+    private val dir = folder(cacheDir).apply { mkdirs() }
     private val memory = object : LruCache<String, Bitmap>(memoryBytes(Runtime.getRuntime().maxMemory())) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
+    /** [generation] when made: once the saved covers were deleted, this one's no longer belong there. */
+    private val startedIn = generation
     private val main = Handler(Looper.getMainLooper())
     private val queue = LinkedBlockingDeque<Job>()
     /** Keys queued or loading; guarded by [queue]. */
@@ -161,7 +163,7 @@ class AlbumThumbs(cacheDir: File, private val onLoaded: (key: String, bitmap: Bi
         try {
             val tmp = File(dir, file.name + ".tmp")
             tmp.outputStream().use { thumb.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
-            tmp.renameTo(file)
+            synchronized(disk) { if (generation == startedIn) tmp.renameTo(file) else tmp.delete() }
         } catch (e: IOException) {
             Log.i(TAG, "cover not saved: ${e.message}")
         }
@@ -217,6 +219,21 @@ class AlbumThumbs(cacheDir: File, private val onLoaded: (key: String, bitmap: Bi
         private const val JPEG_QUALITY = 88
         private const val WORKERS = 3
         private const val AWAY_AFTER = 4 // failed covers in a row that mean the speaker is away
+
+        private fun folder(cacheDir: File) = File(cacheDir, "thumbs")
+
+        /** Guards saving and deleting covers on disk. */
+        private val disk = Any()
+
+        /** Counts [deleteSaved] calls. */
+        @Volatile
+        private var generation = 0
+
+        /** Deletes every cover saved on disk; loaders made before save no more there. */
+        fun deleteSaved(cacheDir: File) = synchronized(disk) {
+            generation++
+            folder(cacheDir).listFiles().orEmpty().forEach { it.delete() }
+        }
 
         /** Memory for covers when the app may use [appMax] bytes: at most half, as some frames allow little. */
         internal fun memoryBytes(appMax: Long): Int = minOf(MAX_MEMORY_BYTES, appMax / 2).toInt()

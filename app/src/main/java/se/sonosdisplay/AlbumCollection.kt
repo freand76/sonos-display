@@ -65,6 +65,7 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
     fun sync(ip: String, now: Boolean = false) {
         synchronized(syncLock) {
             if (!now && SystemClock.elapsedRealtime() - lastSync < SYNC_EVERY_MS && lastSync != 0L) return
+            requireHome(ip)
             val choices = SonosApi.collectionChoices(ip)
             lastSync = SystemClock.elapsedRealtime()
             val known = entries().associateBy { it.uri }
@@ -96,6 +97,30 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
         }
     }
 
+    /**
+     * Throws [IOException] when the speaker at [ip] is in another Sonos
+     * system than the collection's. One may answer on the same network, or
+     * after a move until a room there is chosen; ids mean other favorites there.
+     */
+    private fun requireHome(ip: String) {
+        val home = prefs.householdId ?: return
+        // Until it is cleared the collection is still the old system's.
+        if (prefs.householdClearing) throw IOException("the frame is moving to another Sonos system: try again")
+        if (SonosApi.householdId(ip) != home) {
+            throw IOException("the frame's room is in another Sonos system: choose a room first")
+        }
+    }
+
+    /** Forgets every entry and its cover, and the Spotify account; the next [sync] reads the entries again. Blocking. */
+    fun clear() {
+        synchronized(syncLock) {
+            covers.listFiles().orEmpty().forEach { it.delete() }
+            write(emptyList())
+            prefs.spotifyAccount = -1
+            lastSync = 0L
+        }
+    }
+
     /** What a share link holds: its title, artist and cover, read from Spotify. Blocking. */
     fun describe(link: ShareLink): LinkInfo {
         val (title, thumb) = ShareLink.parseOembed(fetchText(link.oembedUrl))
@@ -115,9 +140,9 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
      */
     fun addLink(ip: String, ips: List<String>, link: ShareLink): LibraryAlbum {
         val info = describe(link)
-        val account = spotifyAccount(ips)
         // Up to date first, so what was added in the Sonos app is not added twice.
         sync(ip, now = true)
+        val account = spotifyAccount(ips)
         // By the Spotify id: the speakers may keep other flags than the frame's.
         entries().firstOrNull { ShareLink.fromUri(it.uri) == link }?.let { return it }
         val id = SonosApi.addFavorite(ip, info.title, info.artist, info.cover, link.uri(account), link.meta(info.title))
@@ -130,17 +155,23 @@ class AlbumCollection private constructor(dir: File, private val prefs: Prefs) {
     fun remove(ip: String, id: String) {
         val entry = entries().firstOrNull { it.id == id } ?: throw IllegalArgumentException("no such entry")
         val source = entry.sourceId ?: throw IllegalArgumentException("not in My Sonos")
+        requireHome(ip)
         SonosApi.removeFavorite(ip, source)
         sync(ip, now = true)
     }
 
-    /** The Spotify account on the speakers, remembered once found. */
+    /** The Spotify account on the speakers, or the one found before when none of their music names it now. */
     private fun spotifyAccount(ips: List<String>): Int {
-        prefs.spotifyAccount.takeIf { it >= 0 }?.let { return it }
-        val found = SonosApi.spotifyAccount(ips)
+        val home = prefs.householdId
+        val known = prefs.spotifyAccount.takeIf { it >= 0 }
+        val account = SonosApi.spotifyAccount(ips, known) ?: known
             ?: throw IOException("play something from Spotify on Sonos once, so the frame learns the account")
-        prefs.spotifyAccount = found
-        return found
+        synchronized(syncLock) {
+            // Not when the frame moved to another Sonos system meanwhile: [clear] forgot it.
+            if (prefs.householdId != home) throw IOException("the frame moved to another Sonos system")
+            prefs.spotifyAccount = account
+        }
+        return account
     }
 
     /** [old] with the names and links in [c], keeping its cover. */

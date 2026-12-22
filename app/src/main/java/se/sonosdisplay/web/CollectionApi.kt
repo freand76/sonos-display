@@ -23,7 +23,11 @@ import java.io.IOException
  * | `DELETE /api/collection/<id>` | removes a favorite from My Sonos and the collection |
  * | `GET /api/collection/cover/<id>` | an entry's cover, as JPEG |
  */
-internal class CollectionApi(private val collection: AlbumCollection, private val prefs: Prefs) {
+internal class CollectionApi(
+    private val collection: AlbumCollection,
+    private val prefs: Prefs,
+    private val checkHousehold: (ip: String) -> Unit,
+) {
 
     fun entries(sync: Boolean): JSONObject {
         if (sync) collection.sync(speaker(), now = true)
@@ -57,8 +61,15 @@ internal class CollectionApi(private val collection: AlbumCollection, private va
     private fun link(url: String): ShareLink =
         ShareLink.parse(url) ?: throw IllegalArgumentException("not a Spotify album or playlist link")
 
-    /** The speaker that answered last; throws [IOException] before one has. */
-    private fun speaker(): String = prefs.lastSpeakerIp ?: throw IOException("no speaker found yet")
+    /**
+     * The speaker that answered last; throws [IOException] before one has.
+     * Notices a move to another Sonos system, which the screens may not have yet.
+     */
+    private fun speaker(): String {
+        val ip = prefs.lastSpeakerIp ?: throw IOException("no speaker found yet")
+        runCatching { checkHousehold(ip) }
+        return ip
+    }
 
     /** Every speaker of the household that [ip] knows of, [ip] first. */
     private fun speakers(ip: String): List<String> = try {

@@ -76,8 +76,12 @@ data class ShareLink(val kind: AlbumKind, val spotifyId: String) {
             return ShareLink(kind, m.groupValues[2])
         }
 
-        /** The Spotify account number in the first Spotify link in [text], e.g. a Browse result; null when none. */
-        fun accountIn(text: String): Int? = ACCOUNT.find(text)?.groupValues?.get(1)?.toIntOrNull()
+        /** The Spotify account numbers in the Spotify links in [text], e.g. a Browse result, in their order. */
+        fun accountsIn(text: String): List<Int> =
+            ACCOUNT.findAll(text).mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().toList()
+
+        /** The first of [accountsIn] [text]; null when none. */
+        fun accountIn(text: String): Int? = accountsIn(text).firstOrNull()
 
         /** The title and cover in an oEmbed answer. */
         fun parseOembed(json: String): Pair<String, String?> {

@@ -107,6 +107,10 @@ within a few minutes, and disappear when removed.
   frame adds it to My Sonos, so it is in the Sonos app too.
 - **Remove:** favorites can be removed in the web settings as well.
 
+When the frame moves to another Sonos system, choose a room there: the
+frame then forgets the old system's albums and covers by itself. Photos
+you uploaded stay.
+
 Albums and playlists from a service play in their own order: the
 speakers do not list their tracks. Sonos playlists, the ones saved in the
 Sonos app, are not shown.

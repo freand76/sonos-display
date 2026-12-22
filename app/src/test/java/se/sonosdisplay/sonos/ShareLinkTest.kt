@@ -44,6 +44,13 @@ class ShareLinkTest {
     }
 
     @Test
+    fun findsEveryAccount() {
+        fun link(account: Int) = "x-sonos-spotify:spotify%3atrack%3aA?sid=9&amp;flags=8232&amp;sn=$account"
+        assertEquals(listOf(5, 3), ShareLink.accountsIn(link(5) + " " + link(3) + " " + link(5)))
+        assertEquals(emptyList<Int>(), ShareLink.accountsIn("x-file-cifs://nas/a.mp3"))
+    }
+
+    @Test
     fun readsTitleArtistAndCover() {
         val (title, thumb) = ShareLink.parseOembed("""{"title":"Hatari!","thumbnail_url":"https://i.example/s.jpg"}""")
         assertEquals("Hatari!", title)

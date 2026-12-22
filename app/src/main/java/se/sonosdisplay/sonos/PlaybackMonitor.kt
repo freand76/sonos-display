@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import se.sonosdisplay.Household
 import se.sonosdisplay.Prefs
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -67,6 +68,12 @@ class PlaybackMonitor(
     /** The speaker and track whose source was last read, and whether that was the queue. */
     private var sourceKey: String? = null
     private var fromQueue = false
+
+    /** The room whose Sonos system was checked, and the one last tried with the time of it. */
+    @Volatile
+    private var checkedRoom: String? = null
+    private var triedRoom: String? = null
+    private var checkTriedAt = 0L
 
     /** Starts polling; does nothing if already started. */
     fun start() {
@@ -149,7 +156,11 @@ class PlaybackMonitor(
         } catch (e: IOException) {
             failures++
             Log.i(TAG, "Sonos unreachable ($failures): ${e.message}")
-            if (failures >= 3) groups = emptyList()
+            if (failures >= 3) {
+                groups = emptyList()
+                // It may come back on another network.
+                checkedRoom = null
+            }
             post(Update(prefs.roomName, TransportState.UNKNOWN, null, reachable = failures < 3))
         }
     }
@@ -170,6 +181,7 @@ class PlaybackMonitor(
         }
         coordinatorIp = coordinator.ip
         coordinatorUuid = coordinator.uuid
+        checkHousehold(uuid, member.ip)
         val state = SonosApi.transportState(coordinator.ip)
         var track: Track? = null
         if (state != TransportState.STOPPED && state != TransportState.UNKNOWN) {
@@ -178,6 +190,21 @@ class PlaybackMonitor(
             track = if (raw.isStream) withStation(raw, coordinator.ip) else withSource(raw, coordinator.ip)
         }
         return Triple(member.name, track, state)
+    }
+
+    /** Checks in the background, once for each room followed, whether it is in another Sonos system than before. */
+    private fun checkHousehold(uuid: String, ip: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (checkedRoom == uuid || triedRoom == uuid && now - checkTriedAt < CHECK_RETRY_MS) return
+        triedRoom = uuid
+        checkTriedAt = now
+        Thread({
+            try {
+                if (Household.check(context, ip)) checkedRoom = uuid
+            } catch (e: Exception) {
+                Log.i(TAG, "Sonos system not checked: ${e.message}")
+            }
+        }, "household").apply { isDaemon = true }.start()
     }
 
     /** The cached zone groups no longer match the speakers. */
@@ -250,6 +277,8 @@ class PlaybackMonitor(
         private const val POLL_SEC = 2L // poll interval
         private const val GROUPS_MAX_AGE_MS = 30_000L // re-read the zone groups after this
         private const val STATION_MAX_AGE_MS = 20_000L // re-read the station after this
+
+        private const val CHECK_RETRY_MS = 30_000L // ask for the Sonos system again after this
 
         /** Track URI of a group member: "x-rincon:<coordinator UUID>". */
         private const val GROUP_MEMBER_URI = "x-rincon:"

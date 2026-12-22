@@ -78,6 +78,21 @@ class Prefs(context: Context) {
         get() = sp.getInt("spotify_account", -1)
         set(v) = sp.edit().putInt("spotify_account", v).apply()
 
+    /** The id of the Sonos system the frame keeps covers and albums of; null before one is known. */
+    var householdId: String?
+        get() = sp.getString("household_id", null)
+        set(v) = sp.edit().putString("household_id", v).apply()
+
+    /** True while what was kept of another Sonos system is still to be cleared. */
+    var householdClearing: Boolean
+        get() = sp.getBoolean("household_clearing", false)
+        set(v) = sp.edit().putBoolean("household_clearing", v).apply()
+
+    /** Counts moves to another Sonos system, so the screens hear of them. */
+    var householdMoves: Int
+        get() = sp.getInt("household_moves", 0)
+        set(v) = sp.edit().putInt("household_moves", v).apply()
+
     /** Folder with idle cover images. */
     val coverFolder: String get() = COVER_FOLDER
 

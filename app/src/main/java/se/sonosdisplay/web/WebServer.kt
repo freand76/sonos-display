@@ -12,6 +12,7 @@ import org.json.JSONObject
 import se.sonosdisplay.AlbumCollection
 import se.sonosdisplay.Bitmaps
 import se.sonosdisplay.IdleCovers
+import se.sonosdisplay.Household
 import se.sonosdisplay.Prefs
 import se.sonosdisplay.Reboot
 import se.sonosdisplay.WifiStatus
@@ -49,7 +50,7 @@ class WebServer private constructor(private val context: Context) : NanoHTTPD(PO
     }
 
     private val prefs = Prefs(context)
-    private val collection = CollectionApi(AlbumCollection.get(context), prefs)
+    private val collection = CollectionApi(AlbumCollection.get(context), prefs) { Household.check(context, it) }
 
     /** The rooms of the last room search, to look up the one a POST selects. */
     @Volatile

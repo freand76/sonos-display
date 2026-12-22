@@ -452,21 +452,25 @@ object SonosApi {
 
     /**
      * The number of the Spotify account on the speakers, from the Spotify
-     * favorites and the queues of the speakers at [ips]; null when none of
-     * them holds Spotify music that names it.
+     * favorites and the queues of the speakers at [ips]: [known] while any
+     * of them still names it, as there may be several, else the first
+     * found; null when none of them holds Spotify music that names one.
      */
-    fun spotifyAccount(ips: List<String>): Int? {
+    fun spotifyAccount(ips: List<String>, known: Int?): Int? {
+        var first: Int? = null
         for (ip in ips) {
             for (container in listOf("FV:2", QUEUE)) {
                 val found = try {
-                    browseAll(ip, container).firstNotNullOfOrNull { ShareLink.accountIn(it) }
+                    browseAll(ip, container).flatMap { ShareLink.accountsIn(it) }
                 } catch (e: IOException) {
-                    null
+                    emptyList()
                 }
-                if (found != null) return found
+                if (known != null && known in found) return known
+                first = first ?: found.firstOrNull()
+                if (known == null && first != null) return first
             }
         }
-        return null
+        return first
     }
 
     /** Every page of Browse results of container [id], as DIDL documents. */
@@ -921,6 +925,14 @@ object SonosApi {
         }
         return groups
     }
+
+    /** The id of the Sonos system the speaker at [ip] belongs to, the same on all its speakers. */
+    fun householdId(ip: String): String =
+        parseHouseholdId(soap(ip, "/DeviceProperties/Control", "DeviceProperties", "GetHouseholdID", ""))
+
+    /** The id in a GetHouseholdID answer; throws [IOException] when there is none, as on a speaker not set up. */
+    internal fun parseHouseholdId(resp: String): String =
+        XmlText.fields(resp, setOf("CurrentHouseholdID"))["CurrentHouseholdID"].clean() ?: throw IOException("No household id")
 
     /** Sends a SOAP [action] to a [service] on the speaker at [ip] and returns the response body. */
     private fun soap(ip: String, path: String, service: String, action: String, args: String): String {

@@ -35,6 +35,7 @@ Source files are under `app/src/main/java/se/sonosdisplay/`.
 | `MainActivity.kt` | The home screen: idle and now-playing modes, taps, swipes and drags |
 | `RoomsPanel.kt` | The rooms panel: grouping rooms and their volumes |
 | `IdleCovers.kt` | Idle covers from the library, the album collection or your photos |
+| `Household.kt` | Forgets the covers, the collection and the Spotify account number when the frame moves to another Sonos system |
 | `AlbumCollection.kt` | The album collection: follows My Sonos, with covers saved on the frame |
 | `PlayPrompt.kt` | The card that offers to play an album, to play a finished one again, or to continue |
 | `PlayingTracks.kt`, `QueueAlbum.kt` | The playing album's tracks, "track x of y", and when the album has ended |

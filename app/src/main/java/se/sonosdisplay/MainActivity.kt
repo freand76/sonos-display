@@ -28,6 +28,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import org.json.JSONObject
 import se.sonosdisplay.sonos.AlbumTrack
 import se.sonosdisplay.sonos.LibraryAlbum
@@ -221,6 +222,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
     }
 
+    /** [Prefs.householdMoves] when this screen was made. */
+    private var householdMoves = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
@@ -231,6 +235,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         fitToScreen()
 
+        householdMoves = prefs.householdMoves
         monitor = PlaybackMonitor(applicationContext, prefs, this)
         idleCovers = IdleCovers(prefs, AlbumCollection.get(this)) { monitor.knownSpeakerIps }
 
@@ -290,6 +295,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     override fun onStart() {
         super.onStart()
+        startAfreshIfMoved()
         requestedOrientation = prefs.screenOrientation
         mask.reload()
         applyIdleLook()
@@ -406,6 +412,11 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
     }
 
+    /** Starts the screen again when the frame moved to another Sonos system since it was made. */
+    private fun startAfreshIfMoved() {
+        if (prefs.householdMoves != householdMoves) handler.post { recreate() }
+    }
+
     /** Applies a changed setting, whether changed here, in the settings screen or in the web settings. */
     private fun onSettingChanged(key: String?) {
         when (key) {
@@ -430,6 +441,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 nextCovers.values.removeAll { it.album != null }
                 preloadIdleCover()
             }
+            // Another Sonos system: its albums and covers in place of the old ones.
+            "household_moves" -> if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startAfreshIfMoved()
             "web_settings" -> WebServer.sync(this)
         }
     }
