@@ -86,11 +86,12 @@ Nothing is built when a test or lint fails. Builds of every commit on
 `main` are under the repository's
 [Actions](https://github.com/freand76/sonos-display/actions) tab.
 
-To publish a release, push a tag `vX.Y.Z` on `main`:
+To publish a release, push an annotated tag `vX.Y.Z` on `main`, with a
+message saying what the release brings:
 
 ```bash
-git tag v1.4.2
-git push origin v1.4.2
+git tag -a v1.5.0 -m "Group rooms and set their volume from the frame"
+git push origin v1.5.0
 ```
 
 GitHub then publishes the release with its APK, and frames find it under
