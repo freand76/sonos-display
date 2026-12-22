@@ -29,6 +29,9 @@ and building.
 
 ## Testing on a real frame and speakers
 
+- Test every screen change in both landscape and portrait: portrait has its
+  own layouts (`res/layout-port`), and 1.5.0 crashed there at every start.
+  Set the orientation back afterwards.
 - Before test playback, read the speaker's state (source, queue, position,
   volume, play mode), set the volume to 0 on every speaker in the group,
   and restore exactly that state afterwards. If music is playing, leave it
