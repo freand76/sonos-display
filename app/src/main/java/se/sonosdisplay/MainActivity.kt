@@ -226,6 +226,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         prefs = Prefs(this)
         requestedOrientation = prefs.screenOrientation
         setContentView(R.layout.activity_main)
+        // The layout has its own black background; the window's would be drawn under it.
+        window.setBackgroundDrawable(null)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         fitToScreen()
 
@@ -260,7 +262,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             findViewById(R.id.albumGrid),
             ::pickAlbum,
             { leaveAlbumGrid() },
-            listOf(findViewById(R.id.settingsButton)),
+            covered = listOf(findViewById(R.id.settingsButton)),
+            behind = listOf(findViewById(R.id.idleLayer), findViewById(R.id.playingLayer)),
         )
         findViewById<View>(R.id.settingsButton).setOnClickListener { openSettings() }
         roomsPanel = RoomsPanel(

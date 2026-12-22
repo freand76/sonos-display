@@ -1,16 +1,11 @@
 package se.sonosdisplay
 
 import android.graphics.Bitmap
-import android.graphics.Color
-import android.text.TextUtils
-import android.util.TypedValue
+import android.graphics.Rect
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import se.sonosdisplay.sonos.AlbumKind
@@ -32,6 +27,8 @@ class AlbumGrid(
     onClose: () -> Unit,
     /** Views hidden while the grid is shown. */
     private val covered: List<View> = emptyList(),
+    /** The screens behind the grid, not drawn while it covers them. */
+    private val behind: List<View> = emptyList(),
 ) {
     private val list: RecyclerView = root.findViewById(R.id.gridList)
     private val title: TextView = root.findViewById(R.id.gridTitle)
@@ -143,7 +140,7 @@ class AlbumGrid(
         root.translationY = 0f
         root.alpha = 0f
         root.visibility = View.VISIBLE
-        root.animate().alpha(1f).setDuration(FADE_MS)
+        root.animate().alpha(1f).setDuration(FADE_MS).withEndAction { hideBehind() }
         for (view in covered) view.visibility = View.INVISIBLE
     }
 
@@ -151,6 +148,7 @@ class AlbumGrid(
     fun dragTo(offset: Float) {
         // Also stops a closing fade, which would hide the grid mid-drag.
         root.animate().cancel()
+        drawBehind(true)
         root.alpha = 1f
         root.visibility = View.VISIBLE
         for (view in covered) view.visibility = View.INVISIBLE
@@ -164,8 +162,9 @@ class AlbumGrid(
     fun settle(open: Boolean, awayOffset: Float, durationMs: Long) {
         val slide = root.animate().setDuration(durationMs).setInterpolator(DecelerateInterpolator())
         if (open) {
-            slide.translationY(0f)
+            slide.translationY(0f).withEndAction { hideBehind() }
         } else {
+            drawBehind(true)
             slide.translationY(awayOffset).withEndAction {
                 root.visibility = View.GONE
                 root.translationY = 0f
@@ -175,6 +174,7 @@ class AlbumGrid(
     }
 
     fun hide() {
+        drawBehind(true)
         if (!isShown) return
         root.animate().cancel()
         for (view in covered) view.visibility = View.VISIBLE
@@ -182,6 +182,20 @@ class AlbumGrid(
             root.visibility = View.GONE
             list.scrollToPosition(0)
         }
+    }
+
+    /**
+     * Whether the screens behind the grid are drawn. Drawing them unseen
+     * makes the grid scroll slowly on a slow GPU. Clipped rather than hidden,
+     * as their visibility and alpha follow what plays.
+     */
+    private fun drawBehind(draw: Boolean) {
+        for (view in behind) view.clipBounds = if (draw) null else Rect()
+    }
+
+    /** Stops drawing the screens behind, unless the grid was closed meanwhile, as when music starts during a drag. */
+    private fun hideBehind() {
+        if (isShown && root.alpha == 1f) drawBehind(false)
     }
 
     /** Stops loading covers and frees them; the grid is not used after this. */
@@ -193,12 +207,11 @@ class AlbumGrid(
     private fun onThumb(key: String, bitmap: Bitmap) {
         for (i in 0 until list.childCount) {
             val holder = list.getChildViewHolder(list.getChildAt(i)) as Tile
-            if (holder.key == key) holder.cover.setImageBitmap(bitmap)
+            if (holder.key == key) holder.view.cover = bitmap
         }
     }
 
-    private inner class Tile(view: LinearLayout, val cover: ImageView, val name: TextView, val artist: TextView) :
-        RecyclerView.ViewHolder(view) {
+    private class Tile(val view: AlbumTile) : RecyclerView.ViewHolder(view) {
         var key: String? = null
     }
 
@@ -206,41 +219,9 @@ class AlbumGrid(
         override fun getItemCount() = albums.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Tile {
-            val context = parent.context
             val width = (parent.width - parent.paddingLeft - parent.paddingRight) / columns
-            val gap = width / 14
-            val text = width * 0.075f
-            val cover = ImageView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(width - 2 * gap, width - 2 * gap)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackgroundColor(Color.rgb(30, 30, 30))
-            }
-            fun label(color: Int, size: Float) = TextView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(width - 2 * gap, ViewGroup.LayoutParams.WRAP_CONTENT)
-                setSingleLine()
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(ContextCompat.getColor(context, color))
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-            }
-            val name = label(R.color.text_primary, text).apply {
-                (layoutParams as LinearLayout.LayoutParams).topMargin = gap / 2
-            }
-            val artist = label(R.color.text_dim, text * 0.9f)
-            val tile = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = RecyclerView.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT)
-                setPadding(gap, gap, gap, gap)
-                isClickable = true
-                isFocusable = false
-                val ripple = TypedValue()
-                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
-                setBackgroundResource(ripple.resourceId)
-                addView(cover)
-                addView(name)
-                addView(artist)
-            }
-            return Tile(tile, cover, name, artist).also { holder ->
-                tile.setOnClickListener {
+            return Tile(AlbumTile(parent.context, width)).also { holder ->
+                holder.view.setOnClickListener {
                     val pos = holder.bindingAdapterPosition
                     if (pos != RecyclerView.NO_POSITION) onPick(albums[pos], ip)
                 }
@@ -250,14 +231,14 @@ class AlbumGrid(
         override fun onBindViewHolder(holder: Tile, position: Int) {
             val album = albums[position]
             holder.key = album.artPath
-            holder.name.text = album.title
-            holder.artist.text = when (album.kind) {
+            val artist = when (album.kind) {
                 AlbumKind.PLAYLIST -> root.resources.getString(R.string.kind_playlist)
                 AlbumKind.RADIO -> root.resources.getString(R.string.kind_radio)
                 AlbumKind.ALBUM -> album.artist.orEmpty()
             }
+            holder.view.setText(album.title, artist)
             val bitmap = thumbs.get(album.artPath)
-            holder.cover.setImageBitmap(bitmap)
+            holder.view.cover = bitmap
             if (bitmap == null) thumbs.request(album.artPath, url(album), urgent = true)
         }
     }

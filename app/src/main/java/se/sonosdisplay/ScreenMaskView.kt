@@ -27,7 +27,8 @@ class ScreenMaskView @JvmOverloads constructor(
     private val edgeRects = Array(4) { RectF() }
     private val cornerFadePaints = Array(4) { Paint(Paint.ANTI_ALIAS_FLAG) }
     private val cornerFadeRects = Array(4) { RectF() }
-    private val cornerPath = Path()
+    /** Outside each rounded corner; apart, as one path around the screen is drawn as a picture of all of it. */
+    private val cornerPaths = Array(4) { Path() }
     private var cornerRadiusPx = 0f
     private val density = resources.displayMetrics.density
 
@@ -50,12 +51,24 @@ class ScreenMaskView @JvmOverloads constructor(
     private fun rebuild() {
         val w = width.toFloat()
         val h = height.toFloat()
-        cornerPath.reset()
+        cornerPaths.forEach { it.reset() }
         if (w <= 0 || h <= 0) return
         if (cornerRadiusPx > 0) {
-            cornerPath.fillType = Path.FillType.EVEN_ODD
-            cornerPath.addRect(0f, 0f, w, h, Path.Direction.CW)
-            cornerPath.addRoundRect(RectF(0f, 0f, w, h), cornerRadiusPx, cornerRadiusPx, Path.Direction.CW)
+            val r = minOf(cornerRadiusPx, w / 2, h / 2)
+            for ((i, path) in cornerPaths.withIndex()) {
+                val right = i % 2 == 1
+                val bottom = i >= 2
+                val x = if (right) w else 0f
+                val y = if (bottom) h else 0f
+                val left = if (right) w - 2 * r else 0f
+                val top = if (bottom) h - 2 * r else 0f
+                // From the corner along the side, back over the arc, and home.
+                path.moveTo(x, y)
+                path.lineTo(x, if (bottom) h - r else r)
+                val start = if (right) 0f else 180f
+                path.arcTo(RectF(left, top, left + 2 * r, top + 2 * r), start, if (right == bottom) 90f else -90f)
+                path.close()
+            }
         }
 
         // A band along each edge, fading inwards; the bands overlap at the corners.
@@ -93,7 +106,7 @@ class ScreenMaskView @JvmOverloads constructor(
         if (width == 0) return
         for (i in 0 until 4) canvas.drawRect(edgeRects[i], edgePaints[i])
         for (i in 0 until 4) canvas.drawRect(cornerFadeRects[i], cornerFadePaints[i])
-        if (!cornerPath.isEmpty) canvas.drawPath(cornerPath, cornerPaint)
+        for (path in cornerPaths) if (!path.isEmpty) canvas.drawPath(path, cornerPaint)
     }
 
     private companion object {
