@@ -16,7 +16,7 @@ darkened, with a 24-hour clock on top.
   tracks. Tap one to play the whole album from that track.
 - **Another album:** drag sideways for a new cover, or tap
   **Another album** on the card.
-- **All albums:** drag up or down for a scrollable grid of all albums,
+- **All albums:** drag up for a scrollable grid of all albums,
   sorted by artist. The cover follows the finger. A letter strip down
   the side jumps to the artists of a letter.
 - **One artist:** tap an artist's name on the card or on the now-playing
@@ -44,7 +44,8 @@ of themselves. Photos are turned upright as the camera recorded them.
   and a tap offers to play it again.
 - **Drag sideways** to bring in a random album cover to play. The photos
   return when nothing is played or touched for a while.
-- **Drag up or down** for the album grid, as with covers.
+- **Drag up** for the album grid, and **down** for the rooms, as with
+  covers.
 
 The photos live in `Pictures/SonosDisplay` on the frame. Upload and
 delete them in the web settings, or copy them with `adb`
@@ -63,10 +64,10 @@ song when the station sends it.
   shows the playing album's tracks to jump to another. It is there for
   music played from the queue, not for radio, TV, line-in or Spotify
   Connect.
-- **Browse while playing:** the back arrow, or a drag, goes to the idle
-  screen to look at covers and the album grid. The now-playing screen
-  returns after 30 seconds without a touch, or with a tap on the playing
-  cover.
+- **Browse while playing:** the back arrow, or a drag sideways or up,
+  goes to the idle screen to look at covers and the album grid. The
+  now-playing screen returns after 30 seconds without a touch, or with a
+  tap on the playing cover.
 - **Back to idle:** a set time after the music pauses or stops.
 
 ## Rooms and groups
@@ -75,6 +76,20 @@ Follow a room, and the display shows whatever that room plays, also when
 it is grouped with other rooms. Joining and leaving groups is picked up
 within a few seconds. The room list shows groups, e.g.
 *Kitchen (grouped with Living room) · playing*.
+
+### Rooms panel
+
+Drag down on the idle or the now-playing screen for the rooms panel. It
+lists every room, the followed one first.
+
+- **Group rooms:** tap a room to play the followed room's music there
+  too, and tap it again to take it out. The followed room always stays.
+  A room that plays something else says so, as joining stops it.
+- **Volume:** a slider for each room in the group, and with more than
+  one room a slider for the whole group, which keeps the rooms' volumes
+  in proportion. A stereo pair or home theatre is one room.
+- **Close it** with the × button, a swipe up, or by leaving it for 30
+  seconds.
 
 ## Album collection (My Sonos)
 

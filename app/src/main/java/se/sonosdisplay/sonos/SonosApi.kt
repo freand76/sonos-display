@@ -15,8 +15,15 @@ import java.net.URLDecoder
  * @property name the room name.
  * @property ip the speaker's IP address.
  * @property invisible true for the hidden half of a stereo pair or a surround speaker.
+ * @property bridge true for a Sonos Bridge or Boost, which plays nothing.
  */
-data class Member(val uuid: String, val name: String, val ip: String, val invisible: Boolean)
+data class Member(
+    val uuid: String,
+    val name: String,
+    val ip: String,
+    val invisible: Boolean,
+    val bridge: Boolean = false,
+)
 
 /** Speakers that play together, controlled through their coordinator. */
 data class ZoneGroup(val coordinatorUuid: String, val members: List<Member>) {
@@ -142,6 +149,8 @@ object SonosApi {
     const val PORT = 1400
     private const val AV_TRANSPORT = "/MediaRenderer/AVTransport/Control"
     private const val INSTANCE = "<InstanceID>0</InstanceID>"
+    private const val RENDERING = "/MediaRenderer/RenderingControl/Control"
+    private const val GROUP_RENDERING = "/MediaRenderer/GroupRenderingControl/Control"
 
     /** All zone groups of the household, as reported by the speaker at [ip]. */
     fun zoneGroups(ip: String): List<ZoneGroup> {
@@ -267,11 +276,69 @@ object SonosApi {
     /** Changes the volume of the group led by the coordinator at [ip] by [delta]; returns the new volume. */
     fun changeGroupVolume(ip: String, delta: Int): Int {
         val resp = soap(
-            ip, "/MediaRenderer/GroupRenderingControl/Control", "GroupRenderingControl",
+            ip, GROUP_RENDERING, "GroupRenderingControl",
             "SetRelativeGroupVolume", "$INSTANCE<Adjustment>$delta</Adjustment>",
         )
         return XmlText.fields(resp, setOf("NewVolume"))["NewVolume"]?.toIntOrNull()
             ?: throw IOException("SetRelativeGroupVolume: no NewVolume")
+    }
+
+    /** The volume of the group led by the coordinator at [ip], 0–100. */
+    fun groupVolume(ip: String): Int {
+        val resp = soap(ip, GROUP_RENDERING, "GroupRenderingControl", "GetGroupVolume", INSTANCE)
+        return XmlText.fields(resp, setOf("CurrentVolume"))["CurrentVolume"]?.toIntOrNull()
+            ?: throw IOException("GetGroupVolume: no CurrentVolume")
+    }
+
+    /**
+     * Notes how loud each room of the group led by the coordinator at [ip] is
+     * against the others, which [setGroupVolume] keeps. Call it before a
+     * series of [setGroupVolume], and again after a room's own volume changed.
+     */
+    fun snapshotGroupVolume(ip: String) {
+        soap(ip, GROUP_RENDERING, "GroupRenderingControl", "SnapshotGroupVolume", INSTANCE)
+    }
+
+    /** Sets the group volume on the coordinator at [ip], scaling each room as of the last snapshot. */
+    fun setGroupVolume(ip: String, volume: Int) {
+        soap(
+            ip, GROUP_RENDERING, "GroupRenderingControl", "SetGroupVolume",
+            "$INSTANCE<DesiredVolume>${volume.coerceIn(0, 100)}</DesiredVolume>",
+        )
+    }
+
+    /** The volume of the one room whose speaker is at [ip], 0–100; a stereo pair answers on its main speaker. */
+    fun volume(ip: String): Int {
+        val resp = soap(ip, RENDERING, "RenderingControl", "GetVolume", "$INSTANCE<Channel>Master</Channel>")
+        return XmlText.fields(resp, setOf("CurrentVolume"))["CurrentVolume"]?.toIntOrNull()
+            ?: throw IOException("GetVolume: no CurrentVolume")
+    }
+
+    /** Sets the volume of the one room whose speaker is at [ip]; on a stereo pair's main speaker, of both. */
+    fun setVolume(ip: String, volume: Int) {
+        soap(
+            ip, RENDERING, "RenderingControl", "SetVolume",
+            "$INSTANCE<Channel>Master</Channel><DesiredVolume>${volume.coerceIn(0, 100)}</DesiredVolume>",
+        )
+    }
+
+    /**
+     * Makes the room whose speaker is at [ip] join the group led by
+     * [coordinatorUuid]. What the room played stops.
+     */
+    fun joinGroup(ip: String, coordinatorUuid: String) {
+        soap(
+            ip, AV_TRANSPORT, "AVTransport", "SetAVTransportURI",
+            "$INSTANCE<CurrentURI>x-rincon:${escape(coordinatorUuid)}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>",
+        )
+    }
+
+    /**
+     * Takes the room whose speaker is at [ip] out of its group. When it led the
+     * group, the others keep playing under a new leader.
+     */
+    fun leaveGroup(ip: String) {
+        soap(ip, AV_TRANSPORT, "AVTransport", "BecomeCoordinatorOfStandaloneGroup", INSTANCE)
     }
 
     /** The source playing on the speaker at [ip]: for radio, the station name and logo. */
@@ -836,6 +903,7 @@ object SonosApi {
                             name = p.getAttributeValue(null, "ZoneName") ?: uuid,
                             ip = host,
                             invisible = p.getAttributeValue(null, "Invisible") == "1",
+                            bridge = p.getAttributeValue(null, "IsZoneBridge") == "1",
                         )
                     }
                     p.eventType == XmlPullParser.END_TAG && p.name == "ZoneGroup" -> {

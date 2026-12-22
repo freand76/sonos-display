@@ -35,7 +35,7 @@ object RoomFinder {
         for (group in groups) {
             val coordinator = group.coordinator ?: continue
             val state = runCatching { SonosApi.transportState(coordinator.ip) }.getOrDefault(TransportState.UNKNOWN)
-            val visible = group.members.filterNot { it.invisible }.distinctBy { it.name }
+            val visible = group.members.filterNot { it.invisible || it.bridge }.distinctBy { it.name }
             for (member in visible) {
                 val others = visible.filter { it.name != member.name }.map { it.name }
                 result += Room(member.uuid, member.name, member.ip, others, state)

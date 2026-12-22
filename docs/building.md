@@ -75,7 +75,8 @@ Run `make` for the full list.
   emulator and Waydroid cannot find Sonos speakers: their network does
   not pass the multicast the app searches with.
 - Before test playback, note the speakers' state and set the volume to 0,
-  and put it all back afterwards.
+  and put it all back afterwards. Before testing the rooms panel, note
+  the groups too.
 
 ## Releases
 

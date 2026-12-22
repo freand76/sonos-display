@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private lateinit var nextButton: View
     private lateinit var backToIdle: View
     private lateinit var albumGrid: AlbumGrid
+    private lateinit var roomsPanel: RoomsPanel
     private lateinit var speakerLost: View
     private lateinit var busy: Busy
     /** Called when the idle cover being loaded is shown or failed. */
@@ -152,8 +153,10 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     private var touchY = 0f
     /** True while a sideways drag moves the idle cover. */
     private var dragging = false
-    /** True while an up or down drag brings in the album grid. */
+    /** True while a drag up brings in the album grid. */
     private var gridDragging = false
+    /** True while a drag down brings in the rooms panel. */
+    private var roomsDragging = false
     /** The key in [nextCovers] of the cover dragged in, or null when none is ready. */
     private var dragKey: Int? = null
     private var velocity: VelocityTracker? = null
@@ -175,12 +178,14 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     /** The root size the layout was last scaled for, width in the high 32 bits. */
     private var scaledSize = 0L
+    /** The factor the layout was last scaled by. */
+    private var layoutScale = 1f
 
     /** Changes the idle cover every [Prefs.idleIntervalMin] minutes. */
     private val idleTick = object : Runnable {
         override fun run() {
             val idleShown = mode == Mode.IDLE && !offHoursDark && !playPrompt.isShown &&
-                !albumGrid.isShown && !dragging && !gridDragging
+                !albumGrid.isShown && !roomsPanel.isShown && !dragging && !gridDragging && !roomsDragging
             if (idleShown || !hasIdleCover) loadIdleCover()
             handler.postDelayed(this, prefs.idleIntervalMin * 60_000L)
         }
@@ -258,6 +263,12 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             listOf(findViewById(R.id.settingsButton)),
         )
         findViewById<View>(R.id.settingsButton).setOnClickListener { openSettings() }
+        roomsPanel = RoomsPanel(
+            findViewById(R.id.roomsPanel), prefs, handler, busy,
+            speakerIps = { listOfNotNull(prefs.lastSpeakerIp) + monitor.knownSpeakerIps },
+            scale = { layoutScale },
+            onGroupsChanged = { monitor.groupsChanged() },
+        )
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
             != PackageManager.PERMISSION_GRANTED
@@ -287,6 +298,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     }
 
     override fun onStop() {
+        roomsPanel.close()
         monitor.stop()
         // Actions still queued were dropped with the polling.
         busy.reset()
@@ -301,6 +313,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         if (WebServer.host === this) WebServer.host = null
         idleWorker.shutdownNow()
         artWorker.shutdownNow()
+        roomsPanel.destroy()
         super.onDestroy()
     }
 
@@ -320,8 +333,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // On the home screen Back closes a track list, the play prompt or the album grid, else ends browsing.
+        // On the home screen Back closes the rooms, a track list, the play prompt or the album grid, else ends browsing.
         when {
+            roomsPanel.isShown -> roomsPanel.hide()
             albumGrid.isShown -> leaveAlbumGrid()
             playingTracks.isOpen -> playingTracks.close()
             playPrompt.isOpen -> playPrompt.back()
@@ -329,8 +343,24 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         }
     }
 
-    /** Keeps the album grid, the play prompt and track lists open while they are used. */
+    /**
+     * Keeps the rooms, the album grid, the play prompt and track lists open
+     * while they are used. A swipe up on the rooms panel closes it.
+     */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        roomsPanel.touched()
+        if (roomsPanel.isShown && !roomsDragging) {
+            val taken = roomsPanel.closing
+            if (roomsPanel.swipe(event)) {
+                // The rows under the finger let go of the touch the swipe took.
+                if (!taken) {
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                return true
+            }
+        }
         playingTracks.touched()
         playPrompt.touched()
         scheduleBackToPhotos()
@@ -362,7 +392,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             val size = w.toLong() shl 32 or h.toLong()
             if (w > 0 && h > 0 && size != scaledSize) {
                 scaledSize = size
-                v.post { Scaler.apply(v, Scaler.factor(v, w, h)) }
+                layoutScale = Scaler.factor(v, w, h)
+                v.post { Scaler.apply(v, layoutScale) }
             }
         }
     }
@@ -1101,18 +1132,22 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
 
     /**
      * A sideways drag moves the screen with the finger and brings in the
-     * idle cover loaded for that direction; an up or down drag brings in the
-     * album grid. On the now-playing screen ([fromPlaying]) either drag
-     * starts browsing. Other touches go to [detector] (tap).
+     * idle cover loaded for that direction; a drag up brings in the album
+     * grid, and a drag down the rooms panel over the screen. On the
+     * now-playing screen ([fromPlaying]) a sideways drag or one up starts
+     * browsing. Other touches go to [detector] (tap).
      */
     private fun onScreenTouch(e: MotionEvent, detector: GestureDetector, fromPlaying: Boolean): Boolean {
         // An open track list takes the screen's drags; a tap closes it.
-        if (fromPlaying && playingTracks.isOpen && !dragging && !gridDragging) return detector.onTouchEvent(e)
+        if (fromPlaying && playingTracks.isOpen && !dragging && !gridDragging && !roomsDragging) {
+            return detector.onTouchEvent(e)
+        }
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             touchX = e.rawX
             touchY = e.rawY
             dragging = false
             gridDragging = false
+            roomsDragging = false
             velocity?.recycle()
             velocity = VelocityTracker.obtain()
         }
@@ -1120,28 +1155,44 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val dx = e.rawX - touchX
         val dy = e.rawY - touchY
         val slop = ViewConfiguration.get(this).scaledTouchSlop
-        val moving = !dragging && !gridDragging && e.actionMasked == MotionEvent.ACTION_MOVE
+        val moving = !dragging && !gridDragging && !roomsDragging && e.actionMasked == MotionEvent.ACTION_MOVE
         if (moving && Math.abs(dx) > slop && Math.abs(dx) > 2 * Math.abs(dy)) {
             dragging = true
             touchX += Math.signum(dx) * slop // starts the screen from where it is, without a jump
             startDrag(fromPlaying)
             cancelGesture(e, detector)
-        } else if (moving && Math.abs(dy) > slop && Math.abs(dy) > 2 * Math.abs(dx)) {
+        } else if (moving && dy < -slop && Math.abs(dy) > 2 * Math.abs(dx)) {
             gridDragging = true
-            touchY += Math.signum(dy) * slop
+            touchY -= slop
             startGridDrag(fromPlaying)
             cancelGesture(e, detector)
+        } else if (moving && dy > slop && Math.abs(dy) > 2 * Math.abs(dx)) {
+            roomsDragging = true
+            touchY += slop
+            cancelGesture(e, detector)
         }
-        if (!dragging && !gridDragging) return detector.onTouchEvent(e)
+        if (!dragging && !gridDragging && !roomsDragging) return detector.onTouchEvent(e)
         val offset = if (dragging) e.rawX - touchX else e.rawY - touchY
         when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> if (dragging) dragTo(offset) else gridDragTo(offset)
+            MotionEvent.ACTION_MOVE -> when {
+                dragging -> dragTo(offset)
+                gridDragging -> gridDragTo(minOf(0f, offset))
+                else -> roomsPanel.dragTo(maxOf(0f, offset))
+            }
             MotionEvent.ACTION_UP -> {
                 val tracker = velocity
                 tracker?.computeCurrentVelocity(1000)
-                if (dragging) endDrag(offset, tracker?.xVelocity ?: 0f) else endGridDrag(offset, tracker?.yVelocity ?: 0f)
+                when {
+                    dragging -> endDrag(offset, tracker?.xVelocity ?: 0f)
+                    gridDragging -> endGridDrag(minOf(0f, offset), tracker?.yVelocity ?: 0f)
+                    else -> endRoomsDrag(maxOf(0f, offset), tracker?.yVelocity ?: 0f)
+                }
             }
-            MotionEvent.ACTION_CANCEL -> if (dragging) endDrag(0f, 0f) else endGridDrag(0f, 0f)
+            MotionEvent.ACTION_CANCEL -> when {
+                dragging -> endDrag(0f, 0f)
+                gridDragging -> endGridDrag(0f, 0f)
+                else -> endRoomsDrag(0f, 0f)
+            }
         }
         return true
     }
@@ -1211,7 +1262,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     /** True when the open album grid was dragged in over the now-playing screen. */
     private var gridFromPlaying = false
 
-    /** Starts an up or down drag that brings in the album grid; its albums load meanwhile. */
+    /** Starts a drag up that brings in the album grid; its albums load meanwhile. */
     private fun startGridDrag(fromPlaying: Boolean) {
         showPlayPrompt(false)
         gridFromPlaying = fromPlaying
@@ -1220,7 +1271,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         loadGridAlbums()
     }
 
-    /** Moves the screen [y] pixels up or down, with the grid coming in behind it from that edge. */
+    /** Moves the screen [y] pixels up, with the grid coming in behind it from the bottom. */
     private fun gridDragTo(y: Float) {
         val height = idleLayer.height.toFloat()
         dragOut?.translationY = y
@@ -1258,6 +1309,22 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
             out.animate().translationY(0f).setDuration(duration).setInterpolator(DecelerateInterpolator())
                 .withEndAction { endDragOut(out, away = false) }
         }
+    }
+
+    /**
+     * Ends a drag down at [y] with the finger moving at [vy] px/s: a drag past
+     * [SWIPE_UP_MIN_FRACTION] of the height, or a flick, opens the rooms
+     * panel; anything else slides it away again.
+     */
+    private fun endRoomsDrag(y: Float, vy: Float) {
+        roomsDragging = false
+        velocity?.recycle()
+        velocity = null
+        if (!roomsPanel.isShown) return
+        val height = idleLayer.height.toFloat()
+        val open = y > 0f && (y > height * SWIPE_UP_MIN_FRACTION || vy > FLICK_PX_PER_SEC)
+        val rest = 1f - minOf(1f, y / height)
+        roomsPanel.settle(open, maxOf(MIN_SETTLE_MS, (SLIDE_MS * if (open) rest else 1f - rest).toLong()))
     }
 
     /** Gets the hidden cover view ready to be dragged in beside the screen moved away. */
@@ -1545,7 +1612,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         const val FLICK_PX_PER_SEC = 1000f // a faster sideways flick changes the cover however short
         const val DRAG_RESISTANCE = 0.25f // how far the cover follows a drag with nothing to bring in
         const val MIN_SETTLE_MS = 120L // shortest animation after a drag is let go
-        const val SWIPE_UP_MIN_FRACTION = 0.25f // share of the screen height an up or down drag must cross to open the grid
+        const val SWIPE_UP_MIN_FRACTION = 0.25f // share of the screen height a drag up or down must cross to open the grid or the rooms
         const val SLIDE_MS = 320L // how long a swiped-in idle cover takes to slide in
         val SIDES = listOf(-1, 1) // swipe directions an idle cover is loaded ahead for
         const val BROWSE_MS = 30_000L // browsing while music plays ends after this without a touch

@@ -135,4 +135,13 @@
     <string name="cd_tracks">Choose a track</string>
     <string name="choose_track">Tracks</string>
     <string name="cd_playing_track">%1$s, playing</string>
+    <string name="rooms_title">Rooms</string>
+    <string name="rooms_group_volume">All rooms in the group</string>
+    <string name="rooms_this_frame">This frame’s room</string>
+    <string name="rooms_in_group">Plays here too · tap to take it out</string>
+    <string name="rooms_alone">Tap to play here too</string>
+    <string name="rooms_playing_other">Playing something else · joining stops it</string>
+    <string name="rooms_no_room">Choose the room to follow in the settings first.</string>
+    <string name="rooms_unreachable">The speakers cannot be reached.</string>
+    <string name="rooms_change_failed">%1$s could not be changed. Try again.</string>
 </resources>

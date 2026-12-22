@@ -58,6 +58,7 @@ class PlaybackMonitor(
     private val main = Handler(Looper.getMainLooper())
     private var executor: ScheduledExecutorService? = null
     private var groups: List<ZoneGroup> = emptyList()
+    @Volatile
     private var groupsFetchedAt = 0L
     private var failures = 0
     private var stationUri: String? = null
@@ -104,6 +105,16 @@ class PlaybackMonitor(
             }
             safeTick()
         }
+    }
+
+    /** Counts [groupsChanged] calls, so groups read while one came are not taken as current. */
+    @Volatile
+    private var groupChanges = 0
+
+    /** Reads the zone groups again at the next poll, as a room joined or left one. */
+    fun groupsChanged() {
+        groupChanges++
+        groupsFetchedAt = 0L
     }
 
     /** Runs one poll and logs any exception. */
@@ -218,8 +229,10 @@ class PlaybackMonitor(
 
     /** Reads the zone groups from [ip]; false if it does not answer. */
     private fun tryGroups(ip: String): Boolean = try {
+        val changes = groupChanges
         groups = SonosApi.zoneGroups(ip)
-        groupsFetchedAt = SystemClock.elapsedRealtime()
+        // Groups read across a change may be the old ones: read them again at the next poll.
+        groupsFetchedAt = if (changes == groupChanges) SystemClock.elapsedRealtime() else 0L
         knownSpeakerIps = groups.flatMap { it.members }.filterNot { it.invisible }.map { it.ip }
         prefs.lastSpeakerIp = ip
         true

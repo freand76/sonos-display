@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rooms and volume, pulled down over any screen: which rooms play with
+     the followed room, and how loud. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/roomsPanel"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FA101010"
+    android:clickable="true"
+    android:focusable="false"
+    android:orientation="vertical"
+    android:paddingStart="72dp"
+    android:paddingEnd="72dp"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="104dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:letterSpacing="0.15"
+            android:text="@string/rooms_title"
+            android:textAllCaps="true"
+            android:textColor="@color/nixie_orange"
+            android:textSize="18sp" />
+
+        <ImageButton
+            android:id="@+id/roomsClose"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:background="@drawable/bg_prompt_close"
+            android:contentDescription="@string/done"
+            android:padding="18dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close" />
+    </LinearLayout>
+
+    <!-- Why nothing can be changed, or what joining does. -->
+    <TextView
+        android:id="@+id/roomsNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:textColor="@color/text_dim"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fadingEdgeLength="24dp"
+        android:requiresFadingEdge="vertical"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/roomsList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="24dp" />
+    </ScrollView>
+</LinearLayout>

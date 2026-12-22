@@ -10,8 +10,9 @@ and building.
   A33 at 1280×800. Check that any new API or library works on API 23.
 - The app is the frame's HOME launcher: Android restarts it right after a
   force-stop. The frame has no Back or Home key.
-- Sonos is reached locally only: UPnP/SOAP on port 1400, always via the
-  group coordinator. No cloud, accounts or extra server.
+- Sonos is reached locally only: UPnP/SOAP on port 1400, via the group
+  coordinator. Only joining or leaving a group and a single room's volume
+  go to that room's own speaker. No cloud, accounts or extra server.
 - Android 6 lacks newer root certificates; HTTPS to modern hosts may fail.
 
 ## Build, test, release
@@ -32,6 +33,8 @@ and building.
   volume, play mode), set the volume to 0 on every speaker in the group,
   and restore exactly that state afterwards. If music is playing, leave it
   alone and test only the screens.
+- Before grouping tests, note which rooms are grouped and which leads,
+  and restore the groups afterwards.
 - Run adb commands that may drop the network detached on the device.
 - Screenshots for the README use made-up room and network names.
 

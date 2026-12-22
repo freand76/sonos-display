@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A room that plays in the group: a filled circle with a tick. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#FFFF8A2B"
+        android:pathData="M20,2A18,18 0,1 1,20 38A18,18 0,1 1,20 2Z" />
+    <path
+        android:fillColor="#FF101010"
+        android:pathData="M16.5,26.5L10,20l2.1,-2.1 4.4,4.4 11.4,-11.4L30,13z" />
+</vector>

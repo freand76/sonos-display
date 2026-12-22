@@ -36,6 +36,8 @@ shows what is playing, for anyone in the room, with the controls at hand.
   the music with a tap.
 - **Controls playback:** play, pause, skip and volume for the room's
   group.
+- **Groups rooms:** pull down to bring other rooms into the music, take
+  them out again, and set each room's volume.
 - **Can be set up from a browser** on any phone or computer on the
   network.
 - **Goes dark at night**, and updates itself from GitHub.
@@ -60,7 +62,8 @@ account, cloud service or extra server. See [all features](docs/features.md).
 | Play the album shown | Tap the screen, then the play button |
 | Play from a certain track | Tap the screen, then the list button on the cover |
 | See another album | Drag sideways |
-| Browse all albums | Drag up or down |
+| Browse all albums | Drag up |
+| Group rooms, set their volume | Drag down |
 | See one artist's albums | Tap the artist's name |
 | Show the playback controls | Tap the now-playing screen |
 | Browse while music plays | Tap the back arrow top-left; the playing screen returns after 30 s |
