@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Check boxes, radio buttons and seek bars name their Android class in full,
+     as AppCompat would otherwise put its own in their place: those read an
+     animation from XML each, 76 ms per check box on a slow frame. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -113,7 +116,7 @@
 
                     <TextView style="@style/SettingsSection" android:text="@string/section_web" />
 
-                    <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/webSettings"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -171,7 +174,7 @@
 
                     <TextView style="@style/SettingsSection" android:text="@string/section_albums" />
 
-                    <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/albumsLibrary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -181,7 +184,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="20sp" />
 
-                    <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/albumsFavorites"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -191,7 +194,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="20sp" />
 
-                    <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/albumsPlaylists"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -201,7 +204,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="20sp" />
 
-                    <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/albumsStations"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -224,7 +227,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content">
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/sourceLibrary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -234,7 +237,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/sourceFolder"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -256,7 +259,7 @@
                         style="@style/SettingsText"
                         android:layout_marginTop="16dp" />
 
-                    <SeekBar
+                    <android.widget.SeekBar
                         android:id="@+id/intervalSeek"
                         style="@style/SettingsSeek"
                         android:max="29" />
@@ -266,7 +269,7 @@
                         style="@style/SettingsText"
                         android:layout_marginTop="16dp" />
 
-                    <SeekBar
+                    <android.widget.SeekBar
                         android:id="@+id/darkenSeek"
                         style="@style/SettingsSeek"
                         android:max="18" />
@@ -278,7 +281,7 @@
                         android:layout_marginTop="0dp"
                         android:text="@string/clock_show" />
 
-                    <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/showClock"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -288,7 +291,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="20sp" />
 
-                                        <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/clockWhilePlaying"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -309,7 +312,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="horizontal">
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/clockLarge"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -320,7 +323,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/clockCorner"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -348,7 +351,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical">
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/clockNixie"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -358,7 +361,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/clockThin"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -368,7 +371,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/clockLed"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -378,7 +381,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/clockFlip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -388,7 +391,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/clockPlain"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -407,7 +410,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="horizontal">
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/orientationLandscape"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -418,7 +421,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/orientationPortrait"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -429,7 +432,7 @@
                             android:textSize="20sp" />
                     </RadioGroup>
 
-                    <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/upsideDown"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -444,7 +447,7 @@
                         style="@style/SettingsText" />
 
                     <!-- 0: system setting, else 5 % steps. -->
-                    <SeekBar
+                    <android.widget.SeekBar
                         android:id="@+id/brightnessSeek"
                         style="@style/SettingsSeek"
                         android:max="20" />
@@ -453,7 +456,7 @@
                         android:id="@+id/graceLabel"
                         style="@style/SettingsText" />
 
-                    <SeekBar
+                    <android.widget.SeekBar
                         android:id="@+id/graceSeek"
                         style="@style/SettingsSeek"
                         android:max="24" />
@@ -469,7 +472,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="horizontal">
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/controlsOff"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -480,7 +483,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/controlsTap"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -491,7 +494,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="20sp" />
 
-                        <RadioButton
+                        <android.widget.RadioButton
                             android:id="@+id/controlsAlways"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -506,12 +509,12 @@
                         android:id="@+id/cornerLabel"
                         style="@style/SettingsText" />
 
-                    <SeekBar
+                    <android.widget.SeekBar
                         android:id="@+id/cornerSeek"
                         style="@style/SettingsSeek"
                         android:max="80" />
 
-                    <CheckBox
+                    <android.widget.CheckBox
                         android:id="@+id/offHours"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -527,7 +530,7 @@
                         style="@style/SettingsText" />
 
                     <!-- Quarter hours: 0-95. -->
-                    <SeekBar
+                    <android.widget.SeekBar
                         android:id="@+id/offStartSeek"
                         style="@style/SettingsSeek"
                         android:max="95" />
@@ -536,7 +539,7 @@
                         android:id="@+id/offEndLabel"
                         style="@style/SettingsText" />
 
-                    <SeekBar
+                    <android.widget.SeekBar
                         android:id="@+id/offEndSeek"
                         style="@style/SettingsSeek"
                         android:max="95" />
