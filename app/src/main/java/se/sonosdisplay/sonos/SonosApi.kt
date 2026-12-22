@@ -189,6 +189,7 @@ object SonosApi {
 
         val stream = meta["streamContent"].clean()?.takeUnless { it.startsWith("ZPSTR_") }
         val isStream = stream != null || STREAM_PREFIXES.any { trackUri.startsWith(it) }
+        var songArt: String? = null
         var title = meta["title"].clean()?.takeUnless { it.startsWith("x-") }
         var artist = meta["creator"].clean()
         var album = meta["album"].clean()
@@ -200,6 +201,8 @@ object SonosApi {
                 title = parsed.title
                 artist = parsed.artist
                 album = parsed.programme
+                // Tagged now-playing text (SiriusXM) comes with the song's own cover in albumArtURI.
+                if (parsed.title != null && taggedFields(stream) != null) songArt = absoluteUrl(ip, meta["albumArtURI"].clean())
             }
         }
         when {
@@ -211,7 +214,7 @@ object SonosApi {
             title = title,
             artist = artist,
             album = album,
-            artUrl = if (isStream) null else absoluteUrl(ip, meta["albumArtURI"].clean()),
+            artUrl = if (isStream) songArt else absoluteUrl(ip, meta["albumArtURI"].clean()),
             positionSec = parseDuration(f["RelTime"]),
             durationSec = parseDuration(f["TrackDuration"]),
             isStream = isStream,
@@ -367,6 +370,15 @@ object SonosApi {
      * as the title.
      */
     internal fun parseStreamContent(text: String): StreamText {
+        taggedFields(text)?.let { f ->
+            val title = f["TITLE"]
+            // Non-song entries (station IDs, show info) carry no title: show the station instead.
+            return if (f["TYPE"]?.equals("SNG", ignoreCase = true) == false || title == null) {
+                StreamText(null, null, null)
+            } else {
+                StreamText(title, f["ARTIST"], f["ALBUM"])
+            }
+        }
         var programme: String? = null
         var song = text
         val marker = NOW_PLAYING.find(text)
@@ -383,6 +395,24 @@ object SonosApi {
         } else {
             StreamText(text, null, null)
         }
+    }
+
+    /**
+     * The fields of tagged now-playing text, as SiriusXM sends it:
+     * "TYPE=SNG|TITLE Song|ARTIST Artist|ALBUM Album", sometimes with a prefix
+     * such as "BR P|" before TYPE. Keys are upper-cased; blank values are left out.
+     * Null when [text] is not in this form.
+     */
+    internal fun taggedFields(text: String): Map<String, String>? {
+        val start = text.indexOf("TYPE=")
+        if (start < 0 || '|' !in text) return null
+        return text.substring(start).split('|').mapNotNull { part ->
+            val p = part.trim()
+            val cut = p.indexOfFirst { it == '=' || it == ' ' }
+            if (cut <= 0) return@mapNotNull null
+            val value = p.substring(cut + 1).trim()
+            if (value.isEmpty()) null else p.substring(0, cut).uppercase() to value
+        }.toMap()
     }
 
     /** The marker between programme and song in "now playing" text. */
