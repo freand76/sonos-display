@@ -17,6 +17,9 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** The image at a url is larger than the frame should download; asking again does not help. */
+class ImageTooLarge(url: String) : IOException("image too large: $url")
+
 /** Image loading, downscaled close to the size it is shown at. */
 object Bitmaps {
     private const val MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 // largest image download
@@ -122,7 +125,7 @@ object Bitmaps {
                     val n = input.read(buf)
                     if (n < 0) break
                     out.write(buf, 0, n)
-                    if (out.size() > MAX_DOWNLOAD_BYTES) throw IOException("image too large: $url")
+                    if (out.size() > MAX_DOWNLOAD_BYTES) throw ImageTooLarge(url)
                 }
                 out.toByteArray()
             }

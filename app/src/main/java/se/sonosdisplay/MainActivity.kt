@@ -314,8 +314,13 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         idleWorker.shutdownNow()
         artWorker.shutdownNow()
         roomsPanel.destroy()
+        albumGrid.destroy()
+        handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
+
+    /** Runs [action] on the main thread, unless the screen is gone by then, as after turning to portrait. */
+    private fun whileAlive(action: () -> Unit) = runOnUiThread { if (!isDestroyed) action() }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -675,16 +680,16 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.w(TAG, "library failed", e)
                 null
             }
-            runOnUiThread {
+            whileAlive {
                 end()
-                if (found == null) return@runOnUiThread
-                albumGrid.setAlbums(found.first, found.second)
-                val name = names.firstOrNull { albumGrid.albumsBy(it).isNotEmpty() } ?: return@runOnUiThread
+                if (found == null) return@whileAlive
+                albumGrid.setAlbums(found)
+                val name = names.firstOrNull { albumGrid.albumsBy(it).isNotEmpty() } ?: return@whileAlive
                 if (fromPlaying) {
-                    if (mode != Mode.PLAYING) return@runOnUiThread
+                    if (mode != Mode.PLAYING) return@whileAlive
                     startBrowsing()
                 } else if (mode != Mode.IDLE) {
-                    return@runOnUiThread
+                    return@whileAlive
                 }
                 showPlayPrompt(false)
                 albumGrid.showArtist(name)
@@ -777,11 +782,11 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.w(TAG, "another album failed", e)
                 null
             }
-            runOnUiThread {
+            whileAlive {
                 end()
-                if (!stillAsked()) return@runOnUiThread
+                if (!stillAsked()) return@whileAlive
                 playPrompt.anotherFound()
-                val album = cover?.album ?: return@runOnUiThread
+                val album = cover?.album ?: return@whileAlive
                 shownAlbum = album
                 shownCover = cover.bitmap
                 noteAlbumOverPhotos(true)
@@ -912,7 +917,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.i(TAG, "playing cover failed: $e")
                 null
             }
-            runOnUiThread { if (full != null && mode == Mode.IDLE && playingCoverShown) idleFront.setImageBitmap(full) }
+            whileAlive { if (full != null && mode == Mode.IDLE && playingCoverShown) idleFront.setImageBitmap(full) }
         }
     }
 
@@ -959,7 +964,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.i(TAG, "cover failed: $e")
                 null
             }
-            runOnUiThread { if (shownArtUrl == url) showArt(art?.first, art?.second) }
+            whileAlive { if (shownArtUrl == url) showArt(art?.first, art?.second) }
         }
     }
 
@@ -1107,8 +1112,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.w(TAG, "library failed", e)
                 null
             }
-            runOnUiThread {
-                library?.let { albumGrid.setAlbums(it.first, it.second) }
+            whileAlive {
+                library?.let { albumGrid.setAlbums(it) }
                 idleLoading = false
                 val slide = showWhenLoaded
                 if (slide == null) {
@@ -1116,7 +1121,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                         nextCovers[side] = cover
                         preloadIdleCover()
                     }
-                    return@runOnUiThread
+                    return@whileAlive
                 }
                 showWhenLoaded = null
                 endIdleWaiters()
@@ -1495,9 +1500,9 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.w(TAG, "library failed", e)
                 null
             }
-            runOnUiThread {
+            whileAlive {
                 end()
-                if (found != null) albumGrid.setAlbums(found.first, found.second)
+                if (found != null) albumGrid.setAlbums(found)
             }
         }
     }
@@ -1525,11 +1530,11 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 Log.i(TAG, "album cover failed: $e")
                 null
             }
-            runOnUiThread {
+            whileAlive {
                 end()
-                if (mode != Mode.IDLE || !albumGrid.isShown) return@runOnUiThread
+                if (mode != Mode.IDLE || !albumGrid.isShown) return@whileAlive
                 closeAlbumGrid()
-                if (bitmap == null) return@runOnUiThread
+                if (bitmap == null) return@whileAlive
                 shownAlbum = album
                 shownCover = bitmap
                 crossfadeIdle(bitmap)

@@ -140,6 +140,9 @@ data class Track(
     val albumArtist: String? = null,
 )
 
+/** The music library's [albums] as a speaker listed them; [whole] when it listed all it counts, and has any. */
+class LibraryAnswer(val albums: List<LibraryAlbum>, val whole: Boolean)
+
 /**
  * Local UPnP/SOAP control of Sonos speakers on port 1400. All calls block and
  * throw [IOException] when the speaker cannot be reached or answers with an error.
@@ -390,9 +393,10 @@ object SonosApi {
 
     /**
      * Every music library album that has cover art and can be queued, once:
-     * the index can list an album several times under the same id.
+     * the index can list an album several times under the same id. A speaker
+     * that is starting or indexing may answer with only some, or none.
      */
-    fun libraryAlbums(ip: String): List<LibraryAlbum> {
+    fun libraryAlbums(ip: String): LibraryAnswer {
         val result = ArrayList<LibraryAlbum>()
         var start = 0
         while (true) {
@@ -405,7 +409,7 @@ object SonosApi {
             val returned = f["NumberReturned"]?.toIntOrNull() ?: 0
             val total = f["TotalMatches"]?.toIntOrNull() ?: 0
             start += returned
-            if (returned == 0 || start >= total) return result.distinctBy { it.id }
+            if (returned == 0 || start >= total) return LibraryAnswer(result.distinctBy { it.id }, whole = total > 0 && start >= total)
         }
     }
 

@@ -9,6 +9,13 @@ import se.sonosdisplay.sonos.SonosApi
 import java.io.File
 import java.io.IOException
 
+/**
+ * The albums to show, and the speaker at [ip] that serves the library's art.
+ * Not [complete] when the library is missing or cut short, as before Wi-Fi is
+ * up or while it is indexed: albums not listed are then not known to be gone.
+ */
+class AlbumList(val ip: String, val albums: List<LibraryAlbum>, val complete: Boolean)
+
 /** An idle cover, with its album when it comes from the music library, or its file name in the cover folder. */
 class IdleCover(val bitmap: Bitmap, val album: LibraryAlbum?, val image: String? = null)
 
@@ -31,6 +38,9 @@ class IdleCovers(
     private var libraryIp: String? = null
     private var libraryLoadedAt = 0L
     private var libraryTriedAt = 0L
+
+    /** True while [library] is a speaker's whole list, not cut short or empty for want of an answer. */
+    private var libraryKnown = false
     private val missingArt = HashSet<String>()
     private var lastPick: String? = null
 
@@ -69,10 +79,11 @@ class IdleCovers(
      * The albums with art from the source chosen in settings, and the
      * speaker serving the library's art; null when there are none.
      */
-    fun libraryAlbums(): Pair<String, List<LibraryAlbum>>? {
+    fun libraryAlbums(): AlbumList? {
         val all = albums()
         if (all.isEmpty()) return null
-        return (libraryIp ?: speakerIps().firstOrNull() ?: "") to all
+        val ip = libraryIp ?: speakerIps().firstOrNull() ?: ""
+        return AlbumList(ip, all, complete = !prefs.albumsLibrary || libraryKnown)
     }
 
     /** The library's albums and the collection's entries, as the settings choose. */
@@ -136,6 +147,7 @@ class IdleCovers(
                 }
                 Log.i(TAG, "library speaker $ip unreachable: ${e.message}")
                 library = emptyList()
+                libraryKnown = false
                 // The collection's covers are on the frame: those can still be shown.
                 libraryDown = true
                 continue
@@ -155,7 +167,9 @@ class IdleCovers(
         libraryTriedAt = now
         for (ip in ips) {
             try {
-                library = SonosApi.libraryAlbums(ip)
+                val answer = SonosApi.libraryAlbums(ip)
+                library = answer.albums
+                libraryKnown = answer.whole
                 libraryIp = ip
                 libraryLoadedAt = SystemClock.elapsedRealtime()
                 librarySize = library.size

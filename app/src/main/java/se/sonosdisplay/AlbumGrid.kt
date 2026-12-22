@@ -46,6 +46,8 @@ class AlbumGrid(
     private val thumbs = AlbumThumbs(root.context.cacheDir) { key, bitmap -> onThumb(key, bitmap) }
     private var albums: List<LibraryAlbum> = emptyList()
     private var ip = ""
+    /** True once the covers of albums other than [allAlbums] were deleted. */
+    private var pruned = false
     private val columns: Int
     private val adapter = Adapter()
 
@@ -76,14 +78,18 @@ class AlbumGrid(
     val isShown: Boolean get() = root.visibility == View.VISIBLE
 
     /** Sets the albums, sorted by artist and title, and fetches the covers not yet loaded. */
-    fun setAlbums(ip: String, albums: List<LibraryAlbum>) {
-        val sorted = AlbumShelf.sort(albums)
-        if (ip != this.ip || sorted != this.allAlbums) {
-            this.ip = ip
-            this.allAlbums = sorted
+    fun setAlbums(found: AlbumList) {
+        val sorted = AlbumShelf.sort(found.albums)
+        if (found.ip != ip || sorted != allAlbums) {
+            ip = found.ip
+            allAlbums = sorted
             showAlbums()
+            pruned = false
+        }
+        if (found.complete && !pruned) {
             // Covers of albums gone from the library are not kept.
             thumbs.keepOnly(sorted.map { it.artPath })
+            pruned = true
         }
         // Also when unchanged: covers lost while the speaker was away are fetched again.
         for (album in sorted) thumbs.request(album.artPath, url(album), urgent = false)
@@ -177,6 +183,9 @@ class AlbumGrid(
             list.scrollToPosition(0)
         }
     }
+
+    /** Stops loading covers and frees them; the grid is not used after this. */
+    fun destroy() = thumbs.close()
 
     private fun url(album: LibraryAlbum) = Bitmaps.coverUrl(album, ip)
 
