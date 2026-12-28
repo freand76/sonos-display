@@ -93,6 +93,33 @@ class SonosApiTest {
     }
 
     @Test
+    fun fallsBackToTheStationLogo() {
+        val radio = SonosApi.parsePositionInfo("10.0.0.2", envelope("GetPositionInfo", "<TrackURI>x-sonosapi-stream:s1</TrackURI>"))
+        assertEquals(listOf("logo"), radio.withStationArt("logo").artChoices)
+        assertEquals(emptyList<String>(), radio.withStationArt(null).artChoices)
+        val song = radio.copy(artUrl = "cover")
+        assertEquals("cover", song.withStationArt("logo").artUrl)
+        assertEquals(listOf("cover", "logo"), song.withStationArt("logo").artChoices)
+    }
+
+    @Test
+    fun ignoresSiriusXmArtBetweenSongs() {
+        val meta = didl(
+            "<item id=\"-1\" parentID=\"-1\"><upnp:albumArtURI>https://art.example/ad.jpg</upnp:albumArtURI>" +
+                "<r:streamContent>TYPE=SPOT|TITLE Advert|ARTIST </r:streamContent></item>",
+        )
+        val track = SonosApi.parsePositionInfo(
+            "10.0.0.2",
+            envelope(
+                "GetPositionInfo",
+                "<TrackMetaData>${esc(meta)}</TrackMetaData><TrackURI>x-sonosapi-hls:channel-linear:x</TrackURI>",
+            ),
+        )
+        assertNull(track.title)
+        assertNull(track.artUrl)
+    }
+
+    @Test
     fun numbersQueueTracksCountingEverythingQueued() {
         val result = didl(
             item("One", "Album", "A/01.m4a") +

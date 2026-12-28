@@ -56,7 +56,8 @@ delete them in the web settings, or copy them with `adb`
 While the selected room plays: its cover art, title, artist, album and
 progress. Albums from the queue show where you are ("track 3 of 12").
 Radio shows the station logo, the station and programme, and the current
-song when the station sends it.
+song when the station sends it. SiriusXM channels show the song's own
+cover in place of the logo.
 
 - **Controls:** tap the screen for play/pause, previous, next and volume
   for the room's group. They can also be shown always.

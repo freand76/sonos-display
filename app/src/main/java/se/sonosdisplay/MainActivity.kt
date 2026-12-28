@@ -974,7 +974,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
         val coverPx = maxOf(coverFrame.layoutParams.width, MIN_COVER_PX)
         artWorker.execute {
             val art = try {
-                Bitmaps.download(url, coverPx, coverPx)?.let { it to Bitmaps.backdrop(it) }
+                Bitmaps.downloadArt(track, coverPx, coverPx)?.let { it to Bitmaps.backdrop(it) }
             } catch (e: Throwable) {
                 // Also out of memory: a bad image must not stop the display.
                 Log.i(TAG, "cover failed: $e")

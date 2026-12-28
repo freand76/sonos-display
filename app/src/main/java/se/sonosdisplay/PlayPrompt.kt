@@ -135,7 +135,7 @@ class PlayPrompt(
             if (resumeExpected) continueGroup.visibility = View.INVISIBLE
             val artPx = res.displayMetrics.widthPixels / 8
             monitor.control({ ip ->
-                SonosApi.resumable(ip)?.let { it to it.artUrl?.let { url -> Bitmaps.download(url, artPx, artPx) } }
+                SonosApi.resumable(ip)?.let { it to Bitmaps.downloadArt(it, artPx, artPx) }
             }) { found ->
                 resumeExpected = found != null
                 if (asked != serial || !isShown) return@control
@@ -190,7 +190,7 @@ class PlayPrompt(
         var answered = false
         var found: Pair<Track, Bitmap?>? = null
         monitor.control({ ip ->
-            SonosApi.resumable(ip)?.let { it to it.artUrl?.let { url -> Bitmaps.download(url, artPx, artPx) } }
+            SonosApi.resumable(ip)?.let { it to Bitmaps.downloadArt(it, artPx, artPx) }
         }, onEnd = busy.begin().let { end ->
             {
                 end()

@@ -11,6 +11,7 @@ import android.media.ExifInterface
 import android.util.Log
 import se.sonosdisplay.sonos.LibraryAlbum
 import se.sonosdisplay.sonos.SonosApi
+import se.sonosdisplay.sonos.Track
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -104,6 +105,17 @@ object Bitmaps {
         Log.i("Bitmaps", "no EXIF data in $file: ${e.message}")
         0
     }
+
+    /** The first of [track]'s images that loads, see [download]; null when none does. */
+    fun downloadArt(track: Track, maxW: Int, maxH: Int): Bitmap? =
+        track.artChoices.firstNotNullOfOrNull { url ->
+            try {
+                download(url, maxW, maxH)
+            } catch (e: IOException) {
+                Log.i("Bitmaps", "no art from $url: ${e.message}")
+                null
+            }
+        }
 
     /**
      * Downloads and decodes an image, like [decodeFile]. Returns null when the

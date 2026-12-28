@@ -125,6 +125,8 @@ enum class TransportState { PLAYING, PAUSED, STOPPED, TRANSITIONING, UNKNOWN }
  * @property albumArtist the album's artist, when the track names one.
  * @property fromQueue true while the track plays from the queue, so another
  *   queue track can be chosen.
+ * @property stationArtUrl the station's logo, for a stream; shown when the
+ *   image at [artUrl] cannot be loaded.
  */
 data class Track(
     val title: String?,
@@ -138,7 +140,14 @@ data class Track(
     val queueNumber: Int = 0,
     val fromQueue: Boolean = false,
     val albumArtist: String? = null,
-)
+    val stationArtUrl: String? = null,
+) {
+    /** The images to show for the track, best first. */
+    val artChoices: List<String> get() = listOfNotNull(artUrl, stationArtUrl).distinct()
+
+    /** This stream with [logo], its station's, as the art unless the song has its own cover. */
+    fun withStationArt(logo: String?): Track = copy(artUrl = artUrl ?: logo, stationArtUrl = logo)
+}
 
 /** The music library's [albums] as a speaker listed them; [whole] when it listed all it counts, and has any. */
 class LibraryAnswer(val albums: List<LibraryAlbum>, val whole: Boolean)
@@ -177,7 +186,8 @@ object SonosApi {
 
     /**
      * The track playing on the speaker at [ip]. For streams, title and artist
-     * come from the station's "now playing" text and the art URL is null.
+     * come from the station's "now playing" text, and the art URL is null
+     * unless the station sends the song's own cover, as SiriusXM does.
      */
     fun positionInfo(ip: String): Track =
         parsePositionInfo(ip, soap(ip, AV_TRANSPORT, "AVTransport", "GetPositionInfo", INSTANCE))
@@ -205,7 +215,9 @@ object SonosApi {
                 artist = parsed.artist
                 album = parsed.programme
                 // Tagged now-playing text (SiriusXM) comes with the song's own cover in albumArtURI.
-                if (parsed.title != null && taggedFields(stream) != null) songArt = absoluteUrl(ip, meta["albumArtURI"].clean())
+                if (parsed.title != null && taggedFields(stream) != null) {
+                    songArt = absoluteUrl(ip, meta["albumArtURI"].clean())
+                }
             }
         }
         when {
@@ -229,15 +241,15 @@ object SonosApi {
 
     /**
      * What Play would resume on the group coordinator at [ip]: the current
-     * queue track, or the stream with its station name and logo. Null when
-     * there is nothing to play.
+     * queue track, or the stream with its station name, and its logo unless
+     * the song has its own cover. Null when there is nothing to play.
      */
     fun resumable(ip: String): Track? {
         val track = positionInfo(ip)
         if (track.trackUri.isEmpty()) return null
         val resumed = if (track.isStream) {
             val station = mediaInfo(ip)
-            track.copy(title = track.title ?: station.title, artUrl = station.artUrl)
+            track.copy(title = track.title ?: station.title).withStationArt(station.artUrl)
         } else {
             track
         }
@@ -369,13 +381,14 @@ object SonosApi {
 
     /**
      * Splits a radio station's "now playing" text, either "Artist - Title" or
-     * "Programme, nu spelas Artist - Title". Text without either is returned
-     * as the title.
+     * "Programme, nu spelas Artist - Title", or in SiriusXM's tagged form (see
+     * [taggedFields]), where the album takes the programme's place and all
+     * parts are null when no song plays. Other text is returned as the title.
      */
     internal fun parseStreamContent(text: String): StreamText {
         taggedFields(text)?.let { f ->
             val title = f["TITLE"]
-            // Non-song entries (station IDs, show info) carry no title: show the station instead.
+            // Not a song (station ID, show info): show the station instead.
             return if (f["TYPE"]?.equals("SNG", ignoreCase = true) == false || title == null) {
                 StreamText(null, null, null)
             } else {
