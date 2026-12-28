@@ -226,7 +226,7 @@ class PlayPrompt(
             label.setText(if (isPlaying) R.string.keep_listening else R.string.continue_question)
             playButton.contentDescription = res.getString(if (isPlaying) R.string.cd_now_playing_back else R.string.play)
             albumView.text = track.title
-            val by = (if (track.isStream) track.album else track.artist).orEmpty()
+            val by = track.byLine
             setText(
                 artistView,
                 if (isPlaying || track.isStream || track.positionSec <= 0) by
@@ -371,7 +371,7 @@ class PlayPrompt(
         continueIcon.contentDescription = res.getString(if (playing) R.string.cd_now_playing_back else R.string.play)
         val (track, art) = found
         continueTitle.text = track.title
-        val by = (if (track.isStream) track.album else track.artist).orEmpty()
+        val by = track.byLine
         setText(
             continueSub,
             if (track.isStream || track.positionSec <= 0) by

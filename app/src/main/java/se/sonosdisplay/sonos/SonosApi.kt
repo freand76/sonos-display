@@ -145,6 +145,21 @@ data class Track(
     /** The images to show for the track, best first. */
     val artChoices: List<String> get() = listOfNotNull(artUrl, stationArtUrl).distinct()
 
+    /** What the prompt shows under the title: the artist; for a stream also the album or programme. */
+    val byLine: String get() = if (isStream) listOfNotNull(artist, album).joinToString(" · ") else artist.orEmpty()
+
+    /**
+     * This stream with its station's [name] and [logo]: the name becomes the
+     * title when there is none, else it is shown before the programme as the album.
+     */
+    fun withStation(name: String?, logo: String?): Track {
+        val shownTitle = title ?: name
+        return copy(
+            title = shownTitle,
+            album = listOfNotNull(name?.takeIf { it != shownTitle }, album).joinToString(" · ").ifEmpty { null },
+        ).withStationArt(logo)
+    }
+
     /** This stream with [logo], its station's, as the art unless the song has its own cover. */
     fun withStationArt(logo: String?): Track = copy(artUrl = artUrl ?: logo, stationArtUrl = logo)
 }

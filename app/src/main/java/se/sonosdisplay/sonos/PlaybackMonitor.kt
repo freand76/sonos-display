@@ -211,9 +211,7 @@ class PlaybackMonitor(
     private class StaleGroups : IOException("cached zone groups are out of date")
 
     /**
-     * Adds the station name and logo to a stream: the station name becomes the
-     * title when there is none, and is shown with the programme as the album.
-     * A song's own cover is kept in place of the logo.
+     * Adds the station name and logo to a stream, see [Track.withStation].
      * The station is read again for a new stream and every 20 seconds.
      */
     private fun withStation(track: Track, ip: String): Track {
@@ -223,12 +221,7 @@ class PlaybackMonitor(
             stationFetchedAt = now
             station = runCatching { SonosApi.mediaInfo(ip) }.getOrNull()
         }
-        val name = station?.title
-        return track.copy(
-            title = track.title ?: name,
-            album = listOfNotNull(name?.takeIf { it != track.title }, track.album)
-                .joinToString(" · ").ifEmpty { null },
-        ).withStationArt(station?.artUrl)
+        return track.withStation(station?.title, station?.artUrl)
     }
 
     /** Marks whether [track] plays from the queue; the source is read again for each new track or speaker. */

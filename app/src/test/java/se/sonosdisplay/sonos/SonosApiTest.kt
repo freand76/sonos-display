@@ -103,6 +103,26 @@ class SonosApiTest {
     }
 
     @Test
+    fun namesTheStationOnce() {
+        val between = SonosApi.parsePositionInfo("10.0.0.2", envelope("GetPositionInfo", "<TrackURI>x-sonosapi-stream:s1</TrackURI>"))
+        val station = between.withStation("Station", null)
+        assertEquals("Station", station.title)
+        assertNull(station.album)
+        val song = between.copy(title = "Song", artist = "Singer", album = "Programme").withStation("Station", null)
+        assertEquals("Song", song.title)
+        assertEquals("Station · Programme", song.album)
+    }
+
+    @Test
+    fun namesTheArtistUnderTheTitle() {
+        val stream = SonosApi.parsePositionInfo("10.0.0.2", envelope("GetPositionInfo", "<TrackURI>x-sonosapi-stream:s1</TrackURI>"))
+        assertEquals("", stream.byLine)
+        assertEquals("Programme", stream.copy(album = "Programme").byLine)
+        assertEquals("Singer · Record", stream.copy(artist = "Singer", album = "Record").byLine)
+        assertEquals("Singer", stream.copy(artist = "Singer", album = "Record", isStream = false).byLine)
+    }
+
+    @Test
     fun ignoresSiriusXmArtBetweenSongs() {
         val meta = didl(
             "<item id=\"-1\" parentID=\"-1\"><upnp:albumArtURI>https://art.example/ad.jpg</upnp:albumArtURI>" +
