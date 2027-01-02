@@ -193,25 +193,34 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     }
 
     /**
-     * True while the idle screen shows an album cover swiped in over the
-     * cover folder's images, which [backToPhotos] puts away again.
+     * True while the idle screen shows an album cover swiped in or picked
+     * over the cover folder's images, which [backToPhotos] puts away again.
      */
     private var albumOverPhotos = false
 
     /**
      * Brings the folder images back [Prefs.pauseGraceSec] seconds after an
-     * album cover was swiped in over them and nothing was played or touched.
+     * album cover was brought in over them and nothing was played or touched.
      */
     private val backToPhotos = object : Runnable {
         override fun run() {
-            if (!albumOverPhotos || mode != Mode.IDLE || browsing || playingCoverShown) return
+            if (!photosWanted()) return
             if (playPrompt.isShown || albumGrid.isShown || dragging || gridDragging || offHoursDark) {
-                handler.postDelayed(this, prefs.pauseGraceSec * 1000L)
+                // The setting can be 0, which would check without a pause.
+                handler.postDelayed(this, maxOf(1000L, prefs.pauseGraceSec * 1000L))
                 return
             }
-            restartIdleInterval()
-            loadIdleCover()
+            showPhotoAgain()
         }
+    }
+
+    /** True when an album cover covers the folder images and nothing else needs the idle screen. */
+    private fun photosWanted() = albumOverPhotos && mode == Mode.IDLE && !browsing && !playingCoverShown
+
+    /** Puts the next folder image in place of the album cover over them. */
+    private fun showPhotoAgain() {
+        restartIdleInterval()
+        loadIdleCover()
     }
 
     /** Checks the off hours twice a minute. */
@@ -647,6 +656,8 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                     monitor.control(SonosApi::play, busy.begin())
                 }
             },
+            // Turning the album down brings the photos back at once.
+            onCancel = { if (photosWanted()) showPhotoAgain() },
             onAnother = ::anotherAlbum,
             onBrowse = ::openAlbumGrid,
             onArtist = { openArtist(listOf(it), fromPlaying = false) },
@@ -1464,11 +1475,11 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
     }
 
     /**
-     * Notes whether the idle cover just shown is an album [swiped] in over
+     * Notes whether the idle cover just shown is an album [brought] in over
      * the cover folder's images, and starts the wait to bring them back.
      */
-    private fun noteAlbumOverPhotos(swiped: Boolean) {
-        albumOverPhotos = swiped && prefs.useCoverFolder && shownAlbum != null
+    private fun noteAlbumOverPhotos(brought: Boolean) {
+        albumOverPhotos = brought && prefs.useCoverFolder && shownAlbum != null
         scheduleBackToPhotos()
     }
 
@@ -1553,6 +1564,7 @@ class MainActivity : AppCompatActivity(), PlaybackMonitor.Listener, WebServer.Ho
                 if (bitmap == null) return@whileAlive
                 shownAlbum = album
                 shownCover = bitmap
+                noteAlbumOverPhotos(true)
                 crossfadeIdle(bitmap)
                 restartIdleInterval()
                 showPlayPrompt(true)

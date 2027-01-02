@@ -25,6 +25,7 @@ class FinishedAlbum(val album: String?, val artist: String?, val cover: Bitmap?,
  * @param onPlayAlbum plays the album from the track whose file is the given URI, or from the start.
  * @param onPlayQueue plays the finished album, still in the queue, from the given queue track.
  * @param onContinue resumes the room, or returns to what it plays.
+ * @param onCancel called when the prompt is turned down: its close button, a tap beside it or Back; not when nobody answers.
  * @param onAnother shows another album.
  * @param onBrowse opens the album grid.
  * @param onArtist opens the artist's albums.
@@ -38,6 +39,7 @@ class PlayPrompt(
     private val onPlayAlbum: (LibraryAlbum?, String?) -> Unit,
     private val onPlayQueue: (Int) -> Unit,
     private val onContinue: () -> Unit,
+    private val onCancel: () -> Unit,
     private val onAnother: () -> Unit,
     private val onBrowse: () -> Unit,
     private val onArtist: (String) -> Unit,
@@ -89,8 +91,8 @@ class PlayPrompt(
     private val autoHide = Runnable { hide() }
 
     init {
-        prompt.setOnClickListener { hide() }
-        prompt.findViewById<View>(R.id.promptCancel).setOnClickListener { hide() }
+        prompt.setOnClickListener { cancel() }
+        prompt.findViewById<View>(R.id.promptCancel).setOnClickListener { cancel() }
         prompt.findViewById<View>(R.id.promptContinue).setOnClickListener {
             hide()
             onContinue()
@@ -296,7 +298,15 @@ class PlayPrompt(
     }
 
     /** Back: from the track list to the text, else closes the prompt. */
-    fun back() = if (tracksPanel.visibility == View.VISIBLE) showTracks(false) else hide()
+    fun back() = if (tracksPanel.visibility == View.VISIBLE) showTracks(false) else cancel()
+
+    /** Closes the prompt as turned down. */
+    private fun cancel() {
+        // A second tap while it fades out is not another answer.
+        if (!isOpen) return
+        hide()
+        onCancel()
+    }
 
     /** Keeps the open prompt a while longer, as it is used. */
     fun touched() {

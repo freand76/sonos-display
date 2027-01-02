@@ -46,6 +46,8 @@ of themselves. Photos are turned upright as the camera recorded them.
   return when nothing is played or touched for a while.
 - **Drag up** for the album grid, and **down** for the rooms, as with
   covers.
+- **Close the play card** with its X, or a tap beside it, to go straight
+  back to the photos.
 
 The photos live in `Pictures/SonosDisplay` on the frame. Upload and
 delete them in the web settings, or copy them with `adb`
