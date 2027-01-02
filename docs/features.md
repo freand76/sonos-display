@@ -90,7 +90,8 @@ lists every room, the followed one first.
   A room that plays something else says so, as joining stops it.
 - **Volume:** a slider for each room in the group, and with more than
   one room a slider for the whole group, which keeps the rooms' volumes
-  in proportion. A stereo pair or home theatre is one room.
+  in proportion. The other sliders move along as you drag.
+  A stereo pair or home theatre is one room.
 - **Close it** with the × button, a swipe up, or by leaving it for 30
   seconds.
 

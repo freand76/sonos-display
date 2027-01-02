@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import se.sonosdisplay.sonos.GroupChange
+import se.sonosdisplay.sonos.GroupVolume
 import se.sonosdisplay.sonos.PanelRoom
 import se.sonosdisplay.sonos.RoomGroups
 import se.sonosdisplay.sonos.RoomsState
@@ -65,8 +66,11 @@ class RoomsPanel(
     private var reachable = true
     /** The room whose change failed, named in the note until the next change. */
     private var failedRoom: String? = null
-    /** True while a volume slider is held. */
-    private var sliding = false
+    /** The row whose volume slider is held, or null. */
+    private var heldKey: String? = null
+    private val sliding: Boolean get() = heldKey != null
+    /** The rooms' volumes when the group's slider was taken hold of, which the speakers scale from. */
+    private var slideStart: Map<String, Int> = emptyMap()
     /** Until this [SystemClock.uptimeMillis], reads do not overwrite the volumes just set. */
     private var holdUntil = 0L
     /** Changes with each tap on a room, so reads started before it are not shown. */
@@ -210,7 +214,7 @@ class RoomsPanel(
         root.translationY = 0f
         handler.removeCallbacks(refreshTick)
         handler.removeCallbacks(autoClose)
-        sliding = false
+        heldKey = null
     }
 
     /** Starts reading the speakers for a panel just brought in. */
@@ -340,20 +344,26 @@ class RoomsPanel(
         val coordinatorIp = state.coordinatorIp
         if (state.members.size > 1 && coordinatorIp != null) {
             specs += RowSpec(
-                key = "group",
+                key = GROUP_KEY,
                 name = res.getString(R.string.rooms_group_volume),
                 detail = state.members.joinToString(" + ") { it.name },
                 tick = R.drawable.ic_volume_up,
                 volume = snapshot.groupVolume,
                 onTick = null,
-                onStartVolume = { send("snapshot") { SonosApi.snapshotGroupVolume(coordinatorIp) } },
+                onStartVolume = {
+                    slideStart = memberVolumes(shown).orEmpty()
+                    send("snapshot") { SonosApi.snapshotGroupVolume(coordinatorIp) }
+                },
             ) { volume ->
                 send("group") { SonosApi.setGroupVolume(coordinatorIp, volume) }
-                shown = shown?.copy(groupVolume = volume)
+                shown = shown?.let {
+                    it.copy(groupVolume = volume, volumes = it.volumes + GroupVolume.rooms(slideStart, volume))
+                }
+                showVolumes()
             }
         } else if (state.rooms.size > 1) {
             // Its place is kept, so the rooms do not move when a group is made.
-            specs += RowSpec("group", "", "", R.drawable.ic_volume_up, null, null, {}, visible = false) {}
+            specs += RowSpec(GROUP_KEY, "", "", R.drawable.ic_volume_up, null, null, {}, visible = false) {}
         }
         for (room in state.rooms) {
             val detail = when {
@@ -373,9 +383,33 @@ class RoomsPanel(
             ) { volume ->
                 send("room ${room.uuid}") { SonosApi.setVolume(room.ip, volume) }
                 shown = shown?.let { it.copy(volumes = it.volumes + (room.uuid to volume)) }
+                    ?.let { it.copy(groupVolume = memberVolumes(it)?.values?.let(GroupVolume::of) ?: it.groupVolume) }
+                showVolumes()
             }
         }
         return specs
+    }
+
+    /** The volumes of the rooms in the group of [snapshot], or null when one is not known. */
+    private fun memberVolumes(snapshot: Snapshot?): Map<String, Int>? {
+        val members = snapshot?.state?.members ?: return null
+        return members.associate { it.uuid to (snapshot.volumes[it.uuid] ?: return null) }
+    }
+
+    /** Moves the other sliders along with the one held, without waiting for the speakers. */
+    private fun showVolumes() {
+        val snapshot = shown ?: return
+        for (row in rows) {
+            val volume = if (row.spec.key == GROUP_KEY) snapshot.groupVolume else snapshot.volumes[row.spec.key]
+            if (volume != null) setVolume(row, volume)
+        }
+    }
+
+    /** Shows [volume] in [row], unless its slider is held. */
+    private fun setVolume(row: Row, volume: Int) {
+        if (row.spec.key == heldKey) return
+        row.slider.progress = volume
+        row.value.text = volume.toString()
     }
 
     /** Shows [spec] in [row]; a slider being moved keeps its place. */
@@ -389,10 +423,7 @@ class RoomsPanel(
         val shown = if (spec.volume == null) View.INVISIBLE else View.VISIBLE
         row.slider.visibility = shown
         row.value.visibility = shown
-        if (spec.volume != null && !sliding) {
-            row.slider.progress = spec.volume
-            row.value.text = spec.volume.toString()
-        }
+        if (spec.volume != null) setVolume(row, spec.volume)
     }
 
     /** Answers taps on [row]'s tick and moves of its slider, as its current spec says. */
@@ -400,7 +431,7 @@ class RoomsPanel(
         row.toggle.setOnClickListener { row.spec.onTick?.invoke() }
         row.slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(bar: SeekBar) {
-                sliding = true
+                heldKey = row.spec.key
                 row.spec.onStartVolume()
             }
 
@@ -411,9 +442,9 @@ class RoomsPanel(
             }
 
             override fun onStopTrackingTouch(bar: SeekBar) {
-                sliding = false
+                heldKey = null
                 holdUntil = SystemClock.uptimeMillis() + HOLD_MS
-                // The other rows' volumes follow a moment later.
+                // The other sliders moved along; a moment later all show what the speakers say.
                 handler.postDelayed({ if (isShown && !sliding) refresh() }, HOLD_MS)
             }
         })
@@ -456,7 +487,7 @@ class RoomsPanel(
                 changing--
                 onGroupsChanged()
                 if (!done) failedRoom = room.name
-                if (changing == 0) show(after) else render()
+                if (changing == 0) show(after, keepVolumes = sliding) else render()
             }
         }
     }
@@ -499,6 +530,7 @@ class RoomsPanel(
 
     private companion object {
         const val TAG = "RoomsPanel"
+        const val GROUP_KEY = "group" // the row of the group's volume
         const val REFRESH_MS = 4_000L // how often the open panel reads the speakers
         const val SHOWN_MS = 30_000L // the panel closes after this without a touch
         const val HOLD_MS = 1_500L // reads do not overwrite a volume just set for this long
